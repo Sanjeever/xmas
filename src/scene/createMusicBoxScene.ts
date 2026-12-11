@@ -5,10 +5,16 @@ import { buildSnowman } from './buildSnowman.ts'
 import { buildSnowplow } from './buildSnowplow.ts'
 import {
   buildMusicTree,
+  PLATTER_BOTTOM_Y,
   STAR_CENTER_Y,
   TRUNK_PIVOT_Y,
   type StarState,
 } from './buildTree.ts'
+import {
+  createFrameBudgetMonitor,
+  detectInitialQuality,
+  type QualityProfile,
+} from './quality.ts'
 import {
   createChimeRingTexture,
   createGlowSpriteTexture,
@@ -59,79 +65,171 @@ export interface MusicBoxSceneHandle {
   beginDrag: (clientX: number, clientY: number) => void
   moveDrag: (clientX: number, clientY: number) => void
   endDrag: () => void
+  resetView: () => void
   setPointerNorm: (nx: number, ny: number) => void
   clearPointerNorm: () => void
   dispose: () => void
 }
 
-const MAX_DRAG_YAW = 0.58
-const MIN_DRAG_PITCH = -0.05
-const MAX_DRAG_PITCH = 0.27
-const BASE_PITCH = 0.178
+const MIN_ORBIT_PITCH = 0.06
+const MAX_ORBIT_PITCH = 0.64
+const BASE_PITCH = 0.205
+const MAX_YAW_VELOCITY = 5.5
 const CAMERA_FOV_DEG = 34
-const TARGET_X = 0.16
+const TARGET_X = 0.08
 const TARGET_Y = 1.72
+const BACK_FACING_DOT = -0.18
+const TWO_PI = Math.PI * 2
+
+function createRoomBackdrop(): {
+  mesh: THREE.Mesh
+  uniforms: {
+    uResolution: { value: THREE.Vector2 }
+    uWarmth: { value: number }
+  }
+  dispose: () => void
+} {
+  const uniforms = {
+    uResolution: { value: new THREE.Vector2(1, 1) },
+    uWarmth: { value: 1 },
+  }
+  const geometry = new THREE.SphereGeometry(34, 28, 18)
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+    uniforms,
+    vertexShader: /* glsl */ `
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec2 uResolution;
+      uniform float uWarmth;
+
+      float interleavedNoise(vec2 p) {
+        return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+      }
+
+      void main() {
+        vec2 uv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
+        float yDown = 1.0 - uv.y;
+
+        vec3 zenith = vec3(0.039, 0.062, 0.090);
+        vec3 mid = vec3(0.070, 0.106, 0.148);
+        vec3 horizon = vec3(0.102, 0.140, 0.182);
+        vec3 edge = vec3(0.028, 0.044, 0.066);
+
+        vec3 col = yDown < 0.56
+          ? mix(zenith, mid, smoothstep(0.0, 0.56, yDown))
+          : mix(mid, horizon, smoothstep(0.56, 1.0, yDown));
+
+        vec2 warmDelta = (uv - vec2(0.5, 0.54)) / vec2(0.46, 0.38);
+        float warmGlow = exp(-dot(warmDelta, warmDelta) * 2.15) * 0.088 * uWarmth;
+        col += vec3(0.84, 0.65, 0.36) * warmGlow;
+
+        vec2 vigDelta = (uv - vec2(0.5, 0.48)) / vec2(0.86, 0.78);
+        float vig = smoothstep(0.42, 1.18, length(vigDelta));
+        col = mix(col, edge, vig * 0.88);
+
+        float dither = (interleavedNoise(gl_FragCoord.xy) - 0.5) * (1.6 / 255.0);
+        gl_FragColor = vec4(col + dither, 1.0);
+      }
+    `,
+  })
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.frustumCulled = false
+  mesh.renderOrder = -10
+  return {
+    mesh,
+    uniforms,
+    dispose() {
+      geometry.dispose()
+      material.dispose()
+    },
+  }
+}
 
 export function createMusicBoxScene(
   canvas: HTMLCanvasElement,
   initialState: SceneStateSnapshot,
   callbacks: MusicBoxSceneCallbacks
 ): MusicBoxSceneHandle {
+  let quality: QualityProfile = detectInitialQuality()
+
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
-    alpha: true,
+    antialias: quality.antialias,
+    alpha: false,
     powerPreference: 'high-performance',
   })
-  renderer.setClearColor(0x000000, 0)
+  renderer.setClearColor('#0a1017', 1)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.04
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
 
   const scene = new THREE.Scene()
+  scene.fog = new THREE.FogExp2('#0b1118', 0.032)
+
+  const backdrop = createRoomBackdrop()
+  scene.add(backdrop.mesh)
+
   const environment = createNocturnalEnvironment(renderer)
   scene.environment = environment
 
-  const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 50)
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 60)
 
-  // Three-point nocturnal lighting calibrated for satin lacquer wood, snow drifts, and brass.
-  const hemiLight = new THREE.HemisphereLight('#8db2d0', '#3d2d22', 0.56)
+  // Lean nocturnal rig: hemisphere + cool moon key + warm rear-side rim/fill.
+  const hemiLight = new THREE.HemisphereLight('#8fb4d4', '#3f2e20', 0.58)
   scene.add(hemiLight)
 
-  const keyLight = new THREE.DirectionalLight('#deecfa', 1.18)
-  keyLight.position.set(-4.2, 7.6, 5.2)
+  const keyLight = new THREE.DirectionalLight('#dfedfc', 1.32)
+  keyLight.position.set(-4.2, 7.8, 5.0)
   keyLight.castShadow = true
-  keyLight.shadow.mapSize.set(1024, 1024)
-  keyLight.shadow.radius = 4
-  keyLight.shadow.camera.near = 1
-  keyLight.shadow.camera.far = 18
-  keyLight.shadow.camera.left = -3.4
-  keyLight.shadow.camera.right = 3.4
-  keyLight.shadow.camera.top = 5.6
-  keyLight.shadow.camera.bottom = -1.4
-  keyLight.shadow.bias = -0.0006
-  keyLight.shadow.normalBias = 0.035
+  keyLight.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
+  keyLight.shadow.radius = 2.6
+  keyLight.shadow.camera.near = 2.0
+  keyLight.shadow.camera.far = 16.5
+  keyLight.shadow.camera.left = -3.0
+  keyLight.shadow.camera.right = 3.0
+  keyLight.shadow.camera.top = 5.4
+  keyLight.shadow.camera.bottom = -1.2
+  keyLight.shadow.bias = -0.0004
+  keyLight.shadow.normalBias = 0.018
   scene.add(keyLight)
 
-  const warmFill = new THREE.DirectionalLight('#ffd9a8', 0.5)
-  warmFill.position.set(4.8, 1.9, 5.1)
-  scene.add(warmFill)
+  const warmRimFill = new THREE.DirectionalLight('#ffd59e', 0.82)
+  warmRimFill.position.set(5.2, 3.8, -2.6)
+  scene.add(warmRimFill)
 
-  const rimLight = new THREE.DirectionalLight('#86badd', 0.72)
-  rimLight.position.set(4.6, 5.2, -4.8)
-  scene.add(rimLight)
+  // Grounding matte tabletop disc fading cleanly into the room fog.
+  const tabletopGeom = new THREE.CircleGeometry(15, 64)
+  const tabletopMat = new THREE.MeshStandardMaterial({
+    color: '#131920',
+    roughness: 0.88,
+    metalness: 0.04,
+  })
+  const tabletop = new THREE.Mesh(tabletopGeom, tabletopMat)
+  tabletop.rotation.x = -Math.PI / 2
+  tabletop.position.y = PLATTER_BOTTOM_Y - 0.003
+  tabletop.receiveShadow = true
+  scene.add(tabletop)
 
   const snowBump = createSnowBumpTexture(42)
   const glowTexture = createGlowSpriteTexture()
   const ringTexture = createChimeRingTexture()
 
-  const turntable = new THREE.Group()
-  scene.add(turntable)
+  const stageGroup = new THREE.Group()
+  scene.add(stageGroup)
 
   const tree = buildMusicTree({ snowBump, glowTexture, ringTexture })
-  turntable.add(tree.root)
+  stageGroup.add(tree.root)
 
   const bulbs = buildBulbs({
     treeRig: tree.treeRig,
@@ -140,27 +238,28 @@ export function createMusicBoxScene(
     ringTexture,
   })
 
-  const snow = buildSnow({ snowBump })
-  turntable.add(snow.moundGroup)
+  const snow = buildSnow({ snowBump, airFlakeCount: quality.airFlakeCount })
+  stageGroup.add(snow.moundGroup)
   scene.add(snow.airGroup)
 
   const snowman = buildSnowman({ snowBump, brassMaterial: tree.brassMaterial })
-  turntable.add(snowman.root)
+  stageGroup.add(snowman.root)
 
   const snowplow = buildSnowplow({ snowBump, glowTexture })
-  turntable.add(snowplow.root)
+  stageGroup.add(snowplow.root)
 
   const trunkAnchor = new THREE.Object3D()
-  trunkAnchor.position.set(0, 0.38, 0.22)
+  trunkAnchor.position.set(0, 0.38, 0)
   tree.treeRig.add(trunkAnchor)
 
   const starAnchor = new THREE.Object3D()
-  starAnchor.position.set(0, STAR_CENTER_Y - TRUNK_PIVOT_Y, 0.1)
+  starAnchor.position.set(0, STAR_CENTER_Y - TRUNK_PIVOT_Y, 0)
   tree.treeRig.add(starAnchor)
 
   let state: SceneStateSnapshot = { ...initialState }
   let viewportW = 1
   let viewportH = 1
+  let activeDpr = 1
   let baseDistance = 12.8
   let zoomFactor = 1
   let ambientScale = state.giftWaiting ? 0.72 : 1
@@ -168,16 +267,19 @@ export function createMusicBoxScene(
   let dragging = false
   let dragLastX = 0
   let dragLastY = 0
-  let dragYaw = 0
-  let dragPitch = 0
-  let targetDragYaw = 0
-  let targetDragPitch = 0
+  let dragLastMs = 0
+  let orbitYaw = 0
+  let orbitPitch = BASE_PITCH
+  let targetYaw = 0
+  let targetPitch = BASE_PITCH
+  let yawVelocity = 0
   let pointerNormX = 0
   let pointerNormY = 0
   let parallaxYaw = 0
   let parallaxPitch = 0
   let contextLost = false
   let disposed = false
+  let shadowDirty = true
 
   const bulbNdcX = new Float32Array(bulbs.orbAnchors.length)
   const projected: ProjectedAnchors = {
@@ -187,6 +289,27 @@ export function createMusicBoxScene(
     snowman: { x: 0, y: 0, visible: false },
   }
   const projVec = new THREE.Vector3()
+  const camDirXZ = new THREE.Vector2()
+  const objDirXZ = new THREE.Vector2()
+
+  function applyRendererResolution() {
+    activeDpr = Math.min(window.devicePixelRatio || 1, quality.maxDpr)
+    renderer.setPixelRatio(activeDpr)
+    renderer.setSize(viewportW, viewportH, false)
+    backdrop.uniforms.uResolution.value.set(
+      viewportW * activeDpr,
+      viewportH * activeDpr
+    )
+    bulbs.setPixelRatio(activeDpr)
+    snow.setPixelRatio(activeDpr)
+  }
+
+  const budgetMonitor = createFrameBudgetMonitor(quality.tier, next => {
+    quality = next
+    applyRendererResolution()
+    shadowDirty = true
+    wake()
+  })
 
   function resize() {
     const parent = canvas.parentElement
@@ -194,9 +317,7 @@ export function createMusicBoxScene(
     const rect = parent.getBoundingClientRect()
     viewportW = Math.max(1, rect.width)
     viewportH = Math.max(1, rect.height)
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    renderer.setPixelRatio(dpr)
-    renderer.setSize(viewportW, viewportH, false)
+    applyRendererResolution()
 
     const aspect = viewportW / viewportH
     camera.aspect = aspect
@@ -204,22 +325,33 @@ export function createMusicBoxScene(
 
     const tanHalfV = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV_DEG * 0.5))
     const visibleSpanV = 2 * tanHalfV
-    // Reserve comfortable sky margin for dedications and clean space below the walnut rim for the strip console.
     const distForHeight = 8.95 / visibleSpanV
     const distForWidth = (aspect < 0.85 ? 6.85 : 6.45) / (visibleSpanV * aspect)
     baseDistance = Math.max(distForHeight, distForWidth)
+    wake()
   }
 
   function projectObject(
     obj: THREE.Object3D,
     out: ProjectedPoint,
-    visible = true
+    visible = true,
+    cullBackSide = false
   ): number {
     if (!visible) {
       out.visible = false
       return 0
     }
     obj.getWorldPosition(projVec)
+    if (cullBackSide) {
+      const radialLen = Math.hypot(projVec.x, projVec.z)
+      if (radialLen > 0.14) {
+        objDirXZ.set(projVec.x / radialLen, projVec.z / radialLen)
+        if (objDirXZ.dot(camDirXZ) < BACK_FACING_DOT) {
+          out.visible = false
+          return 0
+        }
+      }
+    }
     projVec.project(camera)
     out.x = (projVec.x * 0.5 + 0.5) * viewportW
     out.y = (-projVec.y * 0.5 + 0.5) * viewportH
@@ -227,61 +359,51 @@ export function createMusicBoxScene(
     return projVec.x
   }
 
-  const resizeObserver = new ResizeObserver(resize)
-  if (canvas.parentElement) {
-    resizeObserver.observe(canvas.parentElement)
-  }
-  resize()
-
-  const handleContextLost = (event: Event) => {
-    event.preventDefault()
-    contextLost = true
-    callbacks.onContextLost()
-  }
-  const handleContextRestored = () => {
-    contextLost = false
-    resize()
-    callbacks.onContextRestored()
-  }
-  canvas.addEventListener('webglcontextlost', handleContextLost)
-  canvas.addEventListener('webglcontextrestored', handleContextRestored)
-
   let rafId: number | null = null
   let lastFrameMs = performance.now()
   let elapsed = 0
 
-  function renderFrame(nowMs: number) {
-    if (disposed) return
+  function wake() {
+    if (disposed || contextLost || document.hidden || rafId !== null) return
+    lastFrameMs = performance.now()
+    budgetMonitor.reset()
     rafId = window.requestAnimationFrame(renderFrame)
-    if (contextLost || document.hidden) {
-      lastFrameMs = nowMs
-      return
-    }
+  }
 
-    const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0.001), 0.05)
+  function renderFrame(nowMs: number) {
+    rafId = null
+    if (disposed || contextLost || document.hidden) return
+
+    const rawDeltaMs = nowMs - lastFrameMs
     lastFrameMs = nowMs
+    budgetMonitor.record(rawDeltaMs)
+
+    const dt = Math.min(Math.max(rawDeltaMs / 1000, 0.001), 0.05)
     elapsed += dt
 
-    if (!dragging) {
-      const returnRate = 1 - Math.exp(-dt * 2.1)
-      targetDragYaw *= 1 - returnRate
-      targetDragPitch *= 1 - returnRate
+    if (!dragging && !state.reducedMotion && Math.abs(yawVelocity) > 0.0005) {
+      targetYaw += yawVelocity * dt
+      yawVelocity *= Math.exp(-dt * 4.4)
+    } else if (state.reducedMotion) {
+      yawVelocity = 0
     }
 
-    const dragEase = 1 - Math.exp(-dt * (dragging ? 16 : 6.5))
-    dragYaw = THREE.MathUtils.lerp(dragYaw, targetDragYaw, dragEase)
-    dragPitch = THREE.MathUtils.lerp(dragPitch, targetDragPitch, dragEase)
+    const orbitEase = 1 - Math.exp(-dt * (dragging ? 18 : 8.5))
+    orbitYaw = THREE.MathUtils.lerp(orbitYaw, targetYaw, orbitEase)
+    orbitPitch = THREE.MathUtils.lerp(orbitPitch, targetPitch, orbitEase)
 
     const parallaxEase = 1 - Math.exp(-dt * 4.2)
     const pScale = state.reducedMotion ? 0 : 1
+    const desiredParallaxYaw = -pointerNormX * 0.042 * pScale
+    const desiredParallaxPitch = pointerNormY * 0.022 * pScale
     parallaxYaw = THREE.MathUtils.lerp(
       parallaxYaw,
-      pointerNormX * 0.055 * pScale,
+      desiredParallaxYaw,
       parallaxEase
     )
     parallaxPitch = THREE.MathUtils.lerp(
       parallaxPitch,
-      pointerNormY * 0.028 * pScale,
+      desiredParallaxPitch,
       parallaxEase
     )
 
@@ -298,90 +420,185 @@ export function createMusicBoxScene(
       targetAmbient,
       1 - Math.exp(-dt * 3.0)
     )
-    hemiLight.intensity = 0.56 * ambientScale
-    keyLight.intensity = 1.18 * (0.76 + ambientScale * 0.24)
-    warmFill.intensity = 0.5 * ambientScale
+    hemiLight.intensity = 0.58 * ambientScale
+    keyLight.intensity = 1.32 * (0.76 + ambientScale * 0.24)
+    warmRimFill.intensity = 0.82 * ambientScale
+    backdrop.uniforms.uWarmth.value = ambientScale
 
+    const yaw = state.reducedMotion ? orbitYaw : orbitYaw + parallaxYaw
     const pitch = THREE.MathUtils.clamp(
-      BASE_PITCH + dragPitch + parallaxPitch,
-      0.08,
-      0.52
+      orbitPitch + parallaxPitch,
+      MIN_ORBIT_PITCH,
+      MAX_ORBIT_PITCH
     )
     const dist = baseDistance * zoomFactor
     const isPortrait = viewportW / viewportH < 0.85
-    const targetShiftX = isPortrait ? 0.3 : TARGET_X
+    const targetShiftX = isPortrait ? 0.14 : TARGET_X
     const targetShiftY = isPortrait ? TARGET_Y + 0.08 : TARGET_Y
+    const horiz = Math.cos(pitch) * dist
+    const sinYaw = Math.sin(yaw)
+    const cosYaw = Math.cos(yaw)
+
     camera.position.set(
-      targetShiftX,
+      targetShiftX + sinYaw * horiz,
       targetShiftY + Math.sin(pitch) * dist,
-      Math.cos(pitch) * dist
+      cosYaw * horiz
     )
     camera.lookAt(targetShiftX, targetShiftY, 0)
+    camDirXZ.set(sinYaw, cosYaw)
+    backdrop.mesh.position.copy(camera.position)
 
-    turntable.rotation.y = state.reducedMotion ? dragYaw : dragYaw + parallaxYaw
-
-    tree.update(dt, elapsed, state.starState, state.reducedMotion)
-    bulbs.update(dt, elapsed, state.idleHint, state.reducedMotion)
-    snow.update(dt, elapsed, state.snowPaused, state.reducedMotion)
-    snowman.update(dt, elapsed, state.snowmanVisible, state.reducedMotion)
-    snowplow.update(
+    const treeStep = tree.update(
+      dt,
+      elapsed,
+      state.starState,
+      state.reducedMotion
+    )
+    const bulbsStep = bulbs.update(
+      dt,
+      elapsed,
+      state.idleHint,
+      state.reducedMotion
+    )
+    const snowActive = snow.update(
+      dt,
+      elapsed,
+      state.snowPaused,
+      state.reducedMotion
+    )
+    const snowmanStep = snowman.update(
+      dt,
+      elapsed,
+      state.snowmanVisible,
+      state.reducedMotion
+    )
+    const plowStep = snowplow.update(
       dt,
       state.plowStarted,
       state.snowPaused,
       state.reducedMotion
     )
 
-    scene.updateMatrixWorld()
-    camera.updateMatrixWorld()
+    if (
+      shadowDirty ||
+      treeStep.shadowDirty ||
+      bulbsStep.shadowDirty ||
+      snowmanStep.shadowDirty ||
+      plowStep.shadowDirty
+    ) {
+      renderer.shadowMap.needsUpdate = true
+      shadowDirty = false
+    }
+
     renderer.render(scene, camera)
 
     for (let i = 0; i < bulbs.orbAnchors.length; i++) {
-      bulbNdcX[i] = projectObject(bulbs.orbAnchors[i]!, projected.bulbs[i]!)
+      bulbNdcX[i] = projectObject(
+        bulbs.orbAnchors[i]!,
+        projected.bulbs[i]!,
+        true,
+        true
+      )
     }
     projectObject(starAnchor, projected.star)
     projectObject(trunkAnchor, projected.trunk)
-    projectObject(snowman.anchor, projected.snowman, state.snowmanVisible)
+    projectObject(snowman.anchor, projected.snowman, state.snowmanVisible, true)
     callbacks.onProject(projected)
+
+    const cameraMoving =
+      dragging ||
+      Math.abs(yawVelocity) > 0.0008 ||
+      Math.abs(orbitYaw - targetYaw) > 0.0005 ||
+      Math.abs(orbitPitch - targetPitch) > 0.0005 ||
+      Math.abs(parallaxYaw - desiredParallaxYaw) > 0.0004 ||
+      Math.abs(parallaxPitch - desiredParallaxPitch) > 0.0004 ||
+      Math.abs(zoomFactor - targetZoom) > 0.0005 ||
+      Math.abs(ambientScale - targetAmbient) > 0.001
+
+    if (
+      cameraMoving ||
+      treeStep.active ||
+      bulbsStep.active ||
+      snowActive ||
+      snowmanStep.active ||
+      plowStep.active
+    ) {
+      rafId = window.requestAnimationFrame(renderFrame)
+    }
   }
+
+  const resizeObserver = new ResizeObserver(resize)
+  if (canvas.parentElement) {
+    resizeObserver.observe(canvas.parentElement)
+  }
+
+  const handleContextLost = (event: Event) => {
+    event.preventDefault()
+    contextLost = true
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId)
+      rafId = null
+    }
+    callbacks.onContextLost()
+  }
+  const handleContextRestored = () => {
+    contextLost = false
+    shadowDirty = true
+    resize()
+    callbacks.onContextRestored()
+  }
+  canvas.addEventListener('webglcontextlost', handleContextLost)
+  canvas.addEventListener('webglcontextrestored', handleContextRestored)
 
   const handleVisibility = () => {
     if (!document.hidden) {
-      lastFrameMs = performance.now()
+      wake()
+    } else if (rafId !== null) {
+      window.cancelAnimationFrame(rafId)
+      rafId = null
     }
   }
   document.addEventListener('visibilitychange', handleVisibility)
-  rafId = window.requestAnimationFrame(renderFrame)
+  resize()
 
   return {
     syncState(next) {
       state = { ...next }
+      wake()
     },
     triggerBulb(index, velocity = 0.9) {
       bulbs.triggerBulb(index, velocity)
       if (state.starState === 'playing') {
         tree.triggerNoteStarBoost()
       }
+      wake()
     },
     triggerStarSpark() {
       tree.triggerStarSpark()
+      wake()
     },
     triggerTrunkNudge() {
       tree.triggerTrunkNudge()
       snow.triggerCanopyShake()
+      shadowDirty = true
+      wake()
     },
     triggerSnowmanHop() {
       snowman.triggerHop()
+      shadowDirty = true
+      wake()
     },
     setHoveredBulb(index) {
       bulbs.setHovered(index)
       callbacks.onHoverBulb(index)
+      wake()
     },
     getBulbPan(index, fallbackPan) {
       const ndc = bulbNdcX[index]
       if (
         ndc === undefined ||
         !Number.isFinite(ndc) ||
-        Math.abs(dragYaw) < 0.02
+        (Math.abs(Math.sin(orbitYaw)) < 0.02 && Math.cos(orbitYaw) > 0)
       ) {
         return fallbackPan
       }
@@ -391,37 +608,60 @@ export function createMusicBoxScene(
       dragging = true
       dragLastX = clientX
       dragLastY = clientY
+      dragLastMs = performance.now()
+      yawVelocity = 0
       callbacks.onDragStateChange(true)
+      wake()
     },
     moveDrag(clientX, clientY) {
       if (!dragging) return
+      const now = performance.now()
       const dx = clientX - dragLastX
       const dy = clientY - dragLastY
+      const segDt = Math.max((now - dragLastMs) / 1000, 0.008)
       dragLastX = clientX
       dragLastY = clientY
-      targetDragYaw = THREE.MathUtils.clamp(
-        targetDragYaw + dx * 0.0052,
-        -MAX_DRAG_YAW,
-        MAX_DRAG_YAW
+      dragLastMs = now
+
+      const deltaYaw = -dx * 0.0062
+      targetYaw += deltaYaw
+      targetPitch = THREE.MathUtils.clamp(
+        targetPitch + dy * 0.0042,
+        MIN_ORBIT_PITCH,
+        MAX_ORBIT_PITCH
       )
-      targetDragPitch = THREE.MathUtils.clamp(
-        targetDragPitch + dy * 0.0032,
-        MIN_DRAG_PITCH,
-        MAX_DRAG_PITCH
+      const instantVel = THREE.MathUtils.clamp(
+        deltaYaw / segDt,
+        -MAX_YAW_VELOCITY,
+        MAX_YAW_VELOCITY
       )
+      yawVelocity = THREE.MathUtils.lerp(yawVelocity, instantVel, 0.45)
+      wake()
     },
     endDrag() {
       if (!dragging) return
       dragging = false
+      if (performance.now() - dragLastMs > 90) {
+        yawVelocity = 0
+      }
       callbacks.onDragStateChange(false)
+      wake()
+    },
+    resetView() {
+      targetYaw = Math.round(orbitYaw / TWO_PI) * TWO_PI
+      targetPitch = BASE_PITCH
+      yawVelocity = 0
+      wake()
     },
     setPointerNorm(nx, ny) {
       pointerNormX = THREE.MathUtils.clamp(nx, -1, 1)
       pointerNormY = THREE.MathUtils.clamp(ny, -1, 1)
+      wake()
     },
     clearPointerNorm() {
       pointerNormX = 0
       pointerNormY = 0
+      wake()
     },
     dispose() {
       disposed = true
@@ -438,6 +678,9 @@ export function createMusicBoxScene(
       snowman.dispose()
       snowplow.dispose()
       tree.dispose()
+      backdrop.dispose()
+      tabletopGeom.dispose()
+      tabletopMat.dispose()
       snowBump.dispose()
       glowTexture.dispose()
       ringTexture.dispose()

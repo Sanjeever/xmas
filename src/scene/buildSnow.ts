@@ -192,16 +192,20 @@ export interface BuiltSnow {
   moundGroup: THREE.Group
   airGroup: THREE.Group
   triggerCanopyShake: () => void
+  setPixelRatio: (dpr: number) => void
   update: (
     dt: number,
     elapsed: number,
     paused: boolean,
     reducedMotion: boolean
-  ) => void
+  ) => boolean
   dispose: () => void
 }
 
-export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
+export function buildSnow(options: {
+  snowBump: THREE.Texture
+  airFlakeCount?: number
+}): BuiltSnow {
   const disposables: Array<{ dispose: () => void }> = []
   const track = <T extends { dispose: () => void }>(item: T): T => {
     disposables.push(item)
@@ -231,9 +235,9 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
   track(sparkles.material as THREE.Material)
   moundGroup.add(sparkles)
 
-  // Three-dimensional drifting ambient snowfall with subtle near-camera bokeh softness.
-  const flakeCount = 260
-  const flakePos = new Float32Array(flakeCount * 3)
+  // Three-dimensional drifting ambient snowfall animated strictly in the vertex shader.
+  const flakeCount = options.airFlakeCount ?? 260
+  const flakeOrigins = new Float32Array(flakeCount * 3)
   const flakeParams = new Float32Array(flakeCount * 3) // speed, phase, size
   const flakeAlpha = new Float32Array(flakeCount)
 
@@ -243,33 +247,29 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
     return seed / 0xffffffff
   }
 
-  const wrapWidth = 14
-  const wrapMinY = -2.2
-  const wrapMaxY = 7.4
+  const wrapWidth = 15
+  const wrapMinY = -1.2
+  const wrapMaxY = 7.6
   const wrapHeight = wrapMaxY - wrapMinY
 
   for (let i = 0; i < flakeCount; i++) {
-    const depth = -4.6 + rand() * 8.6
-    const nearFactor = THREE.MathUtils.clamp((depth + 4.6) / 8.6, 0, 1)
-    flakePos[i * 3] = (rand() - 0.5) * wrapWidth
-    flakePos[i * 3 + 1] = wrapMinY + rand() * wrapHeight
-    flakePos[i * 3 + 2] = depth
+    const angle = rand() * Math.PI * 2
+    const radial = 2.6 + Math.sqrt(rand()) * 6.4
+    const depth = (rand() - 0.5) * 2
+    const sizeBias = THREE.MathUtils.clamp((radial - 2.6) / 6.4, 0, 1)
+    flakeOrigins[i * 3] = Math.cos(angle) * radial
+    flakeOrigins[i * 3 + 1] = wrapMinY + rand() * wrapHeight
+    flakeOrigins[i * 3 + 2] = Math.sin(angle) * radial
 
-    flakeParams[i * 3] = 0.24 + nearFactor * 0.34 + rand() * 0.14
-    flakeParams[i * 3 + 1] = rand() * Math.PI * 2
-    flakeParams[i * 3 + 2] = 1.6 + nearFactor * 3.4 + rand() * 1.1
-    flakeAlpha[i] = 0.16 + nearFactor * 0.34
+    flakeParams[i * 3] = 0.24 + (1 - sizeBias) * 0.28 + rand() * 0.16
+    flakeParams[i * 3 + 1] = rand() * Math.PI * 2 + depth
+    flakeParams[i * 3 + 2] = 1.5 + (1 - sizeBias) * 2.8 + rand() * 1.15
+    flakeAlpha[i] = 0.18 + (1 - sizeBias) * 0.34
   }
 
   const airGeom = track(new THREE.BufferGeometry())
-  airGeom.setAttribute('position', new THREE.BufferAttribute(flakePos, 3))
-  airGeom.setAttribute(
-    'aSize',
-    new THREE.BufferAttribute(
-      flakeParams.filter((_, i) => i % 3 === 2),
-      1
-    )
-  )
+  airGeom.setAttribute('position', new THREE.BufferAttribute(flakeOrigins, 3))
+  airGeom.setAttribute('aParams', new THREE.BufferAttribute(flakeParams, 3))
   airGeom.setAttribute('aAlpha', new THREE.BufferAttribute(flakeAlpha, 1))
 
   const airMat = track(
@@ -277,22 +277,43 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
       transparent: true,
       depthWrite: false,
       uniforms: {
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uTime: { value: 0 },
+        uPixelRatio: { value: 1 },
+        uWrapBounds: {
+          value: new THREE.Vector3(wrapMinY, wrapHeight, wrapWidth),
+        },
       },
       vertexShader: /* glsl */ `
-        attribute float aSize;
+        attribute vec3 aParams;
         attribute float aAlpha;
+        uniform float uTime;
         uniform float uPixelRatio;
+        uniform vec3 uWrapBounds;
         varying float vAlpha;
         varying float vSoft;
 
         void main() {
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          float dist = max(1.6, -mv.z);
+          float speed = aParams.x;
+          float phase = aParams.y;
+          float size = aParams.z;
+          float minY = uWrapBounds.x;
+          float height = uWrapBounds.y;
+
+          float rawY = position.y - minY - uTime * speed;
+          float cycle = floor(rawY / height);
+          float y = minY + mod(rawY, height);
+          float swayX = sin(uTime * 0.58 + phase) * 0.28 + cos(cycle * 1.7 + phase) * 0.45;
+          float swayZ = cos(uTime * 0.47 + phase * 1.3) * 0.24 + sin(cycle * 2.1 - phase) * 0.45;
+
+          vec3 pos = vec3(position.x + swayX, y, position.z + swayZ);
+          vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+          float dist = max(1.8, -mv.z);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = aSize * uPixelRatio * (10.5 / dist);
-          vAlpha = aAlpha * smoothstep(1.8, 3.6, dist) * smoothstep(18.0, 9.0, dist);
-          vSoft = clamp((6.8 - dist) / 4.2, 0.0, 1.0);
+          gl_PointSize = size * uPixelRatio * (11.5 / dist);
+          float topFade = smoothstep(minY + height, minY + height - 0.9, y);
+          float bottomFade = smoothstep(minY, minY + 0.85, y);
+          vAlpha = aAlpha * topFade * bottomFade * smoothstep(2.0, 4.0, dist) * smoothstep(22.0, 10.5, dist);
+          vSoft = clamp((7.5 - dist) / 4.4, 0.0, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -302,7 +323,7 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
           if (d > 1.0) discard;
-          float inner = mix(0.28, 0.0, vSoft);
+          float inner = mix(0.26, 0.0, vSoft);
           float alpha = smoothstep(1.0, inner, d) * vAlpha;
           gl_FragColor = vec4(0.92, 0.95, 0.99, alpha);
         }
@@ -391,40 +412,22 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
         )
       }
     },
-    update(dt, elapsed, paused, reducedMotion) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    setPixelRatio(dpr) {
       const sparkleUniforms = (sparkles.material as THREE.ShaderMaterial)
         .uniforms
       sparkleUniforms.uPixelRatio!.value = dpr
-      sparkleUniforms.uTime!.value = reducedMotion ? 0 : elapsed
       airMat.uniforms.uPixelRatio!.value = dpr
       burstMat.uniforms.uPixelRatio!.value = dpr
+    },
+    update(dt, elapsed, paused, reducedMotion) {
+      const sparkleUniforms = (sparkles.material as THREE.ShaderMaterial)
+        .uniforms
+      sparkleUniforms.uTime!.value = reducedMotion ? 0 : elapsed
 
-      if (!paused && !reducedMotion) {
+      const snowActive = !paused && !reducedMotion
+      if (snowActive) {
         snowClock += dt
-        const posAttr = airGeom.attributes.position as THREE.BufferAttribute
-        const arr = posAttr.array as Float32Array
-        const halfW = wrapWidth * 0.5
-        for (let i = 0; i < flakeCount; i++) {
-          const speed = flakeParams[i * 3]!
-          const phase = flakeParams[i * 3 + 1]!
-          let x =
-            arr[i * 3]! +
-            (Math.sin(snowClock * 0.62 + phase) * 0.16 + 0.045) * dt
-          let y = arr[i * 3 + 1]! - speed * dt
-          if (y < wrapMinY) {
-            y += wrapHeight
-            x =
-              ((((x + halfW + Math.sin(phase) * 1.7) % wrapWidth) + wrapWidth) %
-                wrapWidth) -
-              halfW
-          }
-          if (x > halfW) x -= wrapWidth
-          else if (x < -halfW) x += wrapWidth
-          arr[i * 3] = x
-          arr[i * 3 + 1] = y
-        }
-        posAttr.needsUpdate = true
+        airMat.uniforms.uTime!.value = snowClock
       }
 
       let anyBurst = false
@@ -459,6 +462,7 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
         burstGeom.attributes.position!.needsUpdate = true
         burstGeom.attributes.aSize!.needsUpdate = true
       }
+      return snowActive || anyBurst
     },
     dispose() {
       for (const item of disposables) {

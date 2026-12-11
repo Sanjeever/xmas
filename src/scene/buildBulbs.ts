@@ -51,7 +51,7 @@ const BULB_PALETTES: Record<BulbColor, BulbPalette> = {
 const GARLAND_ORDER = [7, 6, 5, 3, 4, 2, 1, 0] as const
 const BULB_RADIUS = 0.154
 const HOOK_DROP = 0.21
-const LIGHT_POOL_SIZE = 4
+const LIGHT_POOL_SIZE = 2
 const MAX_WIRE_PULSES = 6
 const MAX_MOTES = 48
 
@@ -100,16 +100,16 @@ interface DustMote {
 }
 
 export interface BuiltBulbs {
-  hitMeshes: THREE.Mesh[]
   orbAnchors: THREE.Object3D[]
   triggerBulb: (index: number, velocity?: number) => void
   setHovered: (index: number) => void
+  setPixelRatio: (dpr: number) => void
   update: (
     dt: number,
     elapsed: number,
     idleHint: boolean,
     reducedMotion: boolean
-  ) => void
+  ) => { active: boolean; shadowDirty: boolean }
   dispose: () => void
 }
 
@@ -476,6 +476,7 @@ export function buildBulbs(options: {
 
   const ranked = [...runtimes]
   const wireTmp = new THREE.Vector3()
+  const moteWarmMix = new THREE.Color('#fff6dc')
 
   function spawnMotes(origin: THREE.Vector3, tint: THREE.Color) {
     const count = 5
@@ -497,15 +498,17 @@ export function buildBulbs(options: {
         0.34 + Math.random() * 0.24,
         0.04 + Math.random() * 0.08
       )
-      mote.color.copy(tint).lerp(new THREE.Color('#fff6dc'), 0.55)
+      mote.color.copy(tint).lerp(moteWarmMix, 0.55)
     }
   }
 
   return {
-    hitMeshes: runtimes.map(r => r.hitMesh),
     orbAnchors: runtimes.map(r => r.orbWorldAnchor),
     setHovered(index) {
       hoveredIndex = index
+    },
+    setPixelRatio(dpr) {
+      moteMat.uniforms.uPixelRatio!.value = dpr
     },
     triggerBulb(index, velocity = 0.9) {
       const bulb = runtimes[index]
@@ -542,6 +545,9 @@ export function buildBulbs(options: {
     update(dt, elapsed, idleHint, reducedMotion) {
       clockNow = elapsed
       let totalGlow = 0
+      let anyEnergy = false
+      let anySwing = false
+      let anyPulse = false
 
       for (const bulb of runtimes) {
         const targetHover = bulb.index === hoveredIndex ? 1 : 0
@@ -563,6 +569,13 @@ export function buildBulbs(options: {
         }
 
         const energy = bulb.glow * 0.78 + bulb.flash * 0.56
+        if (
+          energy > 0.002 ||
+          Math.abs(bulb.hover - targetHover) > 0.002 ||
+          (bulb.ringAge < 0.44 && !reducedMotion)
+        ) {
+          anyEnergy = true
+        }
         const visual = energy + bulb.hover * 0.22 + hint
         totalGlow += bulb.glow
 
@@ -619,6 +632,15 @@ export function buildBulbs(options: {
           bulb.pivot.rotation.x = bulb.swingX
           bulb.pivot.rotation.z = bulb.swingZ
         }
+        if (
+          !reducedMotion &&
+          (Math.abs(bulb.swingX) > 0.002 ||
+            Math.abs(bulb.swingZ) > 0.002 ||
+            Math.abs(bulb.velX) > 0.01 ||
+            Math.abs(bulb.velZ) > 0.01)
+        ) {
+          anySwing = true
+        }
         const scale = 1 + bulb.hover * 0.055 + bulb.flash * 0.085
         bulb.pivot.scale.setScalar(
           reducedMotion ? 1 + bulb.hover * 0.04 : scale
@@ -656,6 +678,7 @@ export function buildBulbs(options: {
           pulse.sprite.visible = false
           continue
         }
+        anyPulse = true
         const t = pulse.age / pulse.duration
         const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
         const u = THREE.MathUtils.clamp(
@@ -672,10 +695,6 @@ export function buildBulbs(options: {
       }
 
       // Advance rising frost/gold motes.
-      moteMat.uniforms.uPixelRatio!.value = Math.min(
-        window.devicePixelRatio || 1,
-        2
-      )
       let anyMote = false
       for (let i = 0; i < MAX_MOTES; i++) {
         const mote = motes[i]!
@@ -706,6 +725,15 @@ export function buildBulbs(options: {
         moteGeom.attributes.position!.needsUpdate = true
         moteGeom.attributes.color!.needsUpdate = true
         moteGeom.attributes.aSize!.needsUpdate = true
+      }
+      return {
+        active:
+          anyEnergy ||
+          anySwing ||
+          anyPulse ||
+          anyMote ||
+          (idleHint && !reducedMotion),
+        shadowDirty: anySwing,
       }
     },
     dispose() {

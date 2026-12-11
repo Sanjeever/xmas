@@ -17,7 +17,7 @@ export interface BuiltSnowplow {
     started: boolean,
     paused: boolean,
     reducedMotion: boolean
-  ) => void
+  ) => { active: boolean; shadowDirty: boolean }
   dispose: () => void
 }
 
@@ -441,6 +441,7 @@ export function buildSnowplow(options: {
         droppedDrift.scale.setScalar(0.001)
       }
       if (!started || reducedMotion) {
+        const hadVisible = truck.visible || droppedDrift.visible
         truck.visible = false
         headlampLight.intensity = 0
         innerTrackGeom.setDrawRange(0, 0)
@@ -451,13 +452,13 @@ export function buildSnowplow(options: {
           finished = false
           progressTime = 0
         }
-        return
+        return { active: false, shadowDirty: hadVisible }
       }
 
       if (finished) {
         truck.visible = false
         headlampLight.intensity = 0
-        return
+        return { active: false, shadowDirty: false }
       }
 
       if (!paused) {
@@ -473,7 +474,7 @@ export function buildSnowplow(options: {
         droppedDrift.scale.setScalar(1.06)
         innerTrackGeom.setDrawRange(0, TRACK_SEGMENTS * 6)
         outerTrackGeom.setDrawRange(0, TRACK_SEGMENTS * 6)
-        return
+        return { active: false, shadowDirty: true }
       }
 
       const angle = evalAngle(t)
@@ -525,6 +526,7 @@ export function buildSnowplow(options: {
         droppedDrift.visible = true
         droppedDrift.scale.setScalar(1.06)
       }
+      return { active: !paused, shadowDirty: !paused }
     },
     dispose() {
       for (const item of disposables) {

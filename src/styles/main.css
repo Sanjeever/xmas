@@ -28,7 +28,6 @@ body {
       var(--room-mid) 56%,
       var(--room-horizon) 100%
     );
-  background-attachment: fixed;
 }
 
 #app {

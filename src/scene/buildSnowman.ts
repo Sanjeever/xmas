@@ -19,7 +19,7 @@ export interface BuiltSnowman {
     elapsed: number,
     visible: boolean,
     reducedMotion: boolean
-  ) => void
+  ) => { active: boolean; shadowDirty: boolean }
   dispose: () => void
 }
 
@@ -265,6 +265,7 @@ export function buildSnowman(options: {
   let reveal = 0
   let revealVel = 0
   let hopAge = 10
+  let wasShown = false
 
   return {
     root,
@@ -286,9 +287,13 @@ export function buildSnowman(options: {
       }
 
       const shown = reveal > 0.01 || visible
+      const visibilityFlipped = shown !== wasShown
+      wasShown = shown
       root.visible = shown
       hitMesh.visible = visible
-      if (!shown) return
+      if (!shown) {
+        return { active: false, shadowDirty: visibilityFlipped }
+      }
 
       const clampedScale = Math.max(0.001, reveal)
       let hopY = 0
@@ -328,6 +333,13 @@ export function buildSnowman(options: {
         figure.rotation.z = 0
         leftEye.scale.y = 1
         rightEye.scale.y = 1
+      }
+      const transitioning =
+        Math.abs(reveal - target) > 0.002 || Math.abs(revealVel) > 0.01
+      const hopping = hopAge < 0.5 && !reducedMotion
+      return {
+        active: !reducedMotion || transitioning,
+        shadowDirty: visibilityFlipped || transitioning || hopping,
       }
     },
     dispose() {

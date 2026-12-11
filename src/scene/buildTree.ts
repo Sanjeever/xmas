@@ -312,7 +312,7 @@ export interface BuiltMusicTree {
     elapsed: number,
     starState: StarState,
     reducedMotion: boolean
-  ) => void
+  ) => { active: boolean; shadowDirty: boolean }
   dispose: () => void
 }
 
@@ -785,6 +785,23 @@ export function buildMusicTree(options: {
         starBurstMat.opacity = (1 - t) * 0.82
       } else {
         starBurst.visible = false
+      }
+      const rocking =
+        !reducedMotion &&
+        (Math.abs(trunkAngle) > 0.0004 || Math.abs(trunkVel) > 0.002)
+      const starSpinning =
+        !reducedMotion &&
+        (starState === 'playing' ||
+          starState === 'inviting' ||
+          Math.abs(starMesh.rotation.y - targetYaw) > 0.002)
+      const keySpinning = Math.abs(keyVelocity) > 0.002
+      const glowing =
+        Math.abs(glowSmoothed - targetGlow) > 0.002 ||
+        noteBoost > 0.002 ||
+        (sparkAge < 0.82 && !reducedMotion)
+      return {
+        active: rocking || starSpinning || keySpinning || glowing,
+        shadowDirty: rocking || starSpinning || keySpinning,
       }
     },
     dispose() {

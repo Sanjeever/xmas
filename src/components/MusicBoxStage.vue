@@ -44,8 +44,15 @@ const recentBulbs = ref<boolean[]>(BULBS.map(() => false))
 const recentTimers: Array<number | undefined> = BULBS.map(() => undefined)
 
 let sceneHandle: MusicBoxSceneHandle | null = null
+let stageResizeObserver: ResizeObserver | null = null
+let stageRect = { left: 0, top: 0, width: 1, height: 1 }
 let reducedMotionQuery: MediaQueryList | null = null
 let reducedMotion = false
+
+const projectedCache = new WeakMap<
+  HTMLButtonElement,
+  { x: number; y: number; visible: boolean }
+>()
 
 let activePointerId: number | null = null
 let pressStartX = 0
@@ -60,12 +67,26 @@ function setBulbRef(index: number, el: unknown) {
 
 function positionButton(el: HTMLButtonElement | null, pt: ProjectedPoint) {
   if (!el) return
+  const prev = projectedCache.get(el)
   if (!pt.visible) {
-    el.style.visibility = 'hidden'
+    if (!prev || prev.visible) {
+      el.style.visibility = 'hidden'
+      el.style.pointerEvents = 'none'
+      projectedCache.set(el, { x: NaN, y: NaN, visible: false })
+    }
     return
   }
-  el.style.visibility = 'visible'
-  el.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -50%)`
+  const rx = Math.round(pt.x * 4) * 0.25
+  const ry = Math.round(pt.y * 4) * 0.25
+  if (prev && prev.visible && prev.x === rx && prev.y === ry) {
+    return
+  }
+  if (!prev || !prev.visible) {
+    el.style.visibility = 'visible'
+    el.style.pointerEvents = 'auto'
+  }
+  el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`
+  projectedCache.set(el, { x: rx, y: ry, visible: true })
 }
 
 function handleProject(anchors: ProjectedAnchors) {
@@ -159,6 +180,18 @@ function fireTap(kind: 'star' | 'trunk' | 'snowman') {
   else emit('greet-snowman')
 }
 
+function syncStageRect() {
+  const stage = stageRef.value
+  if (!stage) return
+  const rect = stage.getBoundingClientRect()
+  stageRect = {
+    left: rect.left,
+    top: rect.top,
+    width: Math.max(1, rect.width),
+    height: Math.max(1, rect.height),
+  }
+}
+
 function onStagePointerDown(event: PointerEvent) {
   if (webglUnavailable.value || contextLost.value) return
   if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -166,17 +199,17 @@ function onStagePointerDown(event: PointerEvent) {
   pressStartX = event.clientX
   pressStartY = event.clientY
   dragMoved = false
-  stageRef.value?.setPointerCapture(event.pointerId)
+  if (event.isTrusted) {
+    stageRef.value?.setPointerCapture(event.pointerId)
+  }
 }
 
 function onStagePointerMove(event: PointerEvent) {
-  const stage = stageRef.value
-  if (!stage || !sceneHandle) return
+  if (!sceneHandle) return
 
   if (event.pointerType === 'mouse' && activePointerId === null) {
-    const rect = stage.getBoundingClientRect()
-    const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1
-    const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1
+    const nx = ((event.clientX - stageRect.left) / stageRect.width) * 2 - 1
+    const ny = ((event.clientY - stageRect.top) / stageRect.height) * 2 - 1
     sceneHandle.setPointerNorm(nx, ny)
   }
 
@@ -212,6 +245,13 @@ function finishPointer(event: PointerEvent, canceled: boolean) {
 
 function onStagePointerLeave() {
   sceneHandle?.clearPointerNorm()
+}
+
+function onStageDoubleClick(event: MouseEvent) {
+  if (event.target !== canvasRef.value && event.target !== stageRef.value) {
+    return
+  }
+  sceneHandle?.resetView()
 }
 
 function setHovered(index: number) {
@@ -278,6 +318,13 @@ onMounted(() => {
   reducedMotion = reducedMotionQuery.matches
   reducedMotionQuery.addEventListener('change', onReducedMotionChange)
 
+  const stage = stageRef.value
+  if (stage) {
+    syncStageRect()
+    stageResizeObserver = new ResizeObserver(syncStageRect)
+    stageResizeObserver.observe(stage)
+  }
+
   const canvas = canvasRef.value
   if (!canvas) {
     webglUnavailable.value = true
@@ -306,6 +353,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   reducedMotionQuery?.removeEventListener('change', onReducedMotionChange)
+  stageResizeObserver?.disconnect()
+  stageResizeObserver = null
   for (const timer of recentTimers) {
     if (timer !== undefined) window.clearTimeout(timer)
   }
@@ -323,7 +372,8 @@ onUnmounted(() => {
     @pointermove="onStagePointerMove"
     @pointerup="finishPointer($event, false)"
     @pointercancel="finishPointer($event, true)"
-    @pointerleave="onStagePointerLeave">
+    @pointerleave="onStagePointerLeave"
+    @dblclick="onStageDoubleClick">
     <canvas
       v-show="!webglUnavailable && !contextLost"
       ref="canvasRef"
@@ -531,24 +581,24 @@ onUnmounted(() => {
   inset-block-start: calc(50% + 20px);
   inset-inline-start: 50%;
   transform: translateX(-50%);
-  padding: 0.08rem 0.34rem;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+  background: rgba(6, 11, 18, 0.56);
   font-family: var(--font-display);
-  font-size: 0.6875rem;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
   letter-spacing: 0.04em;
   white-space: nowrap;
   color: var(--brass-hi);
-  text-shadow:
-    0 1px 4px rgba(4, 8, 14, 0.98),
-    0 0 10px rgba(4, 8, 14, 0.85);
+  text-shadow: 0 1px 3px rgba(4, 8, 14, 0.98);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.24s ease;
 }
 
 .bulb-tag.is-visible {
-  opacity: 0.72;
+  opacity: 0.88;
 }
 
 .bulb-tag.is-quiet {
