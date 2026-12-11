@@ -27,8 +27,14 @@ function createSnowMoundGeometry(): THREE.BufferGeometry {
   const radialSegs = 92
   const ringSegs = 28
   const positions = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 3)
+  const colors = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 3)
   const uvs = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 2)
   const indices: number[] = []
+
+  const crestTint = new THREE.Color('#eef4f9')
+  const rimShade = new THREE.Color('#a4b7c9')
+  const trunkShade = new THREE.Color('#b8c8d8')
+  const vertTint = new THREE.Color()
 
   for (let i = 0; i <= radialSegs; i++) {
     const theta = (i / radialSegs) * Math.PI * 2
@@ -46,6 +52,13 @@ function createSnowMoundGeometry(): THREE.BufferGeometry {
       positions[idx * 3 + 2] = z
       uvs[idx * 2] = x * 0.42 + 0.5
       uvs[idx * 2 + 1] = z * 0.42 + 0.5
+
+      const rimOcclusion = THREE.MathUtils.smoothstep(frac, 0.84, 1)
+      const trunkOcclusion = 1 - THREE.MathUtils.smoothstep(r, 0.2, 0.62)
+      vertTint.copy(crestTint).lerp(rimShade, rimOcclusion * 0.78).lerp(trunkShade, trunkOcclusion * 0.42)
+      colors[idx * 3] = vertTint.r
+      colors[idx * 3 + 1] = vertTint.g
+      colors[idx * 3 + 2] = vertTint.b
     }
   }
 
@@ -61,6 +74,7 @@ function createSnowMoundGeometry(): THREE.BufferGeometry {
 
   const geom = new THREE.BufferGeometry()
   geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
   geom.setIndex(indices)
   geom.computeVertexNormals()
@@ -130,9 +144,9 @@ function createSnowSparkles(count = 520): THREE.Points {
         vec3 viewDir = normalize(cameraPosition - worldPos.xyz);
         vec3 facet = normalize(mat3(modelMatrix) * aFacet);
         vec3 halfVec = normalize(viewDir + uLightDir);
-        float spec = pow(max(dot(facet, halfVec), 0.0), 30.0);
-        float shimmer = 0.52 + 0.48 * sin(uTime * 1.9 + aPhase + viewDir.x * 9.0);
-        vGlint = clamp(spec * 1.65 * shimmer, 0.0, 1.0);
+        float spec = pow(max(dot(facet, halfVec), 0.0), 18.0);
+        float shimmer = 0.58 + 0.42 * sin(uTime * 1.9 + aPhase + viewDir.x * 9.0);
+        vGlint = clamp(spec * 2.1 * shimmer, 0.0, 1.0);
 
         vec4 mv = viewMatrix * worldPos;
         gl_Position = projectionMatrix * mv;
@@ -188,9 +202,10 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
   const moundMat = track(
     new THREE.MeshStandardMaterial({
       color: '#dce6ef',
+      vertexColors: true,
       bumpMap: options.snowBump,
-      bumpScale: 0.016,
-      roughness: 0.85,
+      bumpScale: 0.022,
+      roughness: 0.87,
       metalness: 0.01,
     }),
   )

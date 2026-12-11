@@ -535,11 +535,11 @@ export function buildBulbs(options: {
 
         colorTmp.copy(bulb.emberColor).lerp(bulb.litCoreColor, Math.min(1, 0.18 + visual * 0.96))
         bulb.coreMat.color.copy(colorTmp)
-        bulb.glassMat.emissiveIntensity = 0.09 + bulb.hover * 0.26 + hint * 0.4 + energy * 1.48
-        bulb.glassMat.opacity = THREE.MathUtils.clamp(0.89 - energy * 0.12, 0.74, 0.9)
+        bulb.glassMat.emissiveIntensity = 0.1 + bulb.hover * 0.3 + hint * 0.45 + energy * 1.95
+        bulb.glassMat.opacity = THREE.MathUtils.clamp(0.89 - energy * 0.14, 0.72, 0.9)
 
-        bulb.haloMat.opacity = Math.min(0.92, 0.1 + bulb.hover * 0.18 + hint * 0.24 + energy * 0.72)
-        bulb.haloSprite.scale.setScalar(0.5 + bulb.hover * 0.12 + energy * 0.96)
+        bulb.haloMat.opacity = Math.min(0.98, 0.12 + bulb.hover * 0.2 + hint * 0.28 + energy * 0.88)
+        bulb.haloSprite.scale.setScalar(0.52 + bulb.hover * 0.14 + energy * 1.24)
 
         if (bulb.ringAge < 0.44 && !reducedMotion) {
           bulb.ringAge += dt
@@ -580,7 +580,7 @@ export function buildBulbs(options: {
         const light = lightPool[i]!
         const energy = bulb.glow * 0.8 + bulb.flash * 0.55
         if (energy > 0.008) {
-          light.intensity = energy * 3.1
+          light.intensity = energy * 4.5
           light.color.copy(bulb.lightColor)
           light.position.set(
             bulb.pivot.position.x,

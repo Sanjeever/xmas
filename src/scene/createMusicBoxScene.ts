@@ -62,9 +62,10 @@ export interface MusicBoxSceneHandle {
 const MAX_DRAG_YAW = 0.58
 const MIN_DRAG_PITCH = -0.05
 const MAX_DRAG_PITCH = 0.27
-const BASE_PITCH = 0.21
+const BASE_PITCH = 0.178
 const CAMERA_FOV_DEG = 34
-const TARGET_Y = 2.04
+const TARGET_X = 0.16
+const TARGET_Y = 1.72
 
 export function createMusicBoxScene(
   canvas: HTMLCanvasElement,
@@ -80,9 +81,9 @@ export function createMusicBoxScene(
   renderer.setClearColor(0x000000, 0)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.06
+  renderer.toneMappingExposure = 1.04
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
 
   const scene = new THREE.Scene()
   const environment = createNocturnalEnvironment(renderer)
@@ -91,25 +92,26 @@ export function createMusicBoxScene(
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 50)
 
   // Three-point nocturnal lighting calibrated for satin lacquer wood, snow drifts, and brass.
-  const hemiLight = new THREE.HemisphereLight('#84a9c8', '#33261d', 0.48)
+  const hemiLight = new THREE.HemisphereLight('#8db2d0', '#3d2d22', 0.56)
   scene.add(hemiLight)
 
-  const keyLight = new THREE.DirectionalLight('#dcebfa', 1.24)
+  const keyLight = new THREE.DirectionalLight('#deecfa', 1.18)
   keyLight.position.set(-4.2, 7.6, 5.2)
   keyLight.castShadow = true
   keyLight.shadow.mapSize.set(1024, 1024)
+  keyLight.shadow.radius = 4
   keyLight.shadow.camera.near = 1
   keyLight.shadow.camera.far = 18
   keyLight.shadow.camera.left = -3.4
   keyLight.shadow.camera.right = 3.4
-  keyLight.shadow.camera.top = 5.4
+  keyLight.shadow.camera.top = 5.6
   keyLight.shadow.camera.bottom = -1.4
-  keyLight.shadow.bias = -0.0005
-  keyLight.shadow.normalBias = 0.025
+  keyLight.shadow.bias = -0.0006
+  keyLight.shadow.normalBias = 0.035
   scene.add(keyLight)
 
-  const warmFill = new THREE.DirectionalLight('#ffd7a3', 0.44)
-  warmFill.position.set(4.8, 1.9, 4.9)
+  const warmFill = new THREE.DirectionalLight('#ffd9a8', 0.5)
+  warmFill.position.set(4.8, 1.9, 5.1)
   scene.add(warmFill)
 
   const rimLight = new THREE.DirectionalLight('#86badd', 0.72)
@@ -197,9 +199,9 @@ export function createMusicBoxScene(
 
     const tanHalfV = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV_DEG * 0.5))
     const visibleSpanV = 2 * tanHalfV
-    // Keep clean top room for header/dedication and bottom room for the single-row strip console.
-    const distForHeight = 7.95 / visibleSpanV
-    const distForWidth = (aspect < 0.85 ? 5.65 : 6.1) / (visibleSpanV * aspect)
+    // Reserve comfortable sky margin for dedications and clean space below the walnut rim for the strip console.
+    const distForHeight = 8.95 / visibleSpanV
+    const distForWidth = (aspect < 0.85 ? 6.85 : 6.45) / (visibleSpanV * aspect)
     baseDistance = Math.max(distForHeight, distForWidth)
   }
 
@@ -269,21 +271,23 @@ export function createMusicBoxScene(
     const targetZoom = state.giftFocus && !state.reducedMotion ? 0.925 : 1
     zoomFactor = THREE.MathUtils.lerp(zoomFactor, targetZoom, 1 - Math.exp(-dt * 2.4))
 
-    const targetAmbient = state.giftWaiting ? 0.72 : 1
+    const targetAmbient = state.giftWaiting ? 0.7 : 1
     ambientScale = THREE.MathUtils.lerp(ambientScale, targetAmbient, 1 - Math.exp(-dt * 3.0))
-    hemiLight.intensity = 0.48 * ambientScale
-    keyLight.intensity = 1.24 * (0.78 + ambientScale * 0.22)
-    warmFill.intensity = 0.44 * ambientScale
+    hemiLight.intensity = 0.56 * ambientScale
+    keyLight.intensity = 1.18 * (0.76 + ambientScale * 0.24)
+    warmFill.intensity = 0.5 * ambientScale
 
-    const pitch = THREE.MathUtils.clamp(BASE_PITCH + dragPitch + parallaxPitch, 0.08, 0.54)
+    const pitch = THREE.MathUtils.clamp(BASE_PITCH + dragPitch + parallaxPitch, 0.08, 0.52)
     const dist = baseDistance * zoomFactor
-    const targetShiftY = viewportW / viewportH < 0.82 ? TARGET_Y - 0.16 : TARGET_Y
+    const isPortrait = viewportW / viewportH < 0.85
+    const targetShiftX = isPortrait ? 0.3 : TARGET_X
+    const targetShiftY = isPortrait ? TARGET_Y + 0.08 : TARGET_Y
     camera.position.set(
-      0.06,
+      targetShiftX,
       targetShiftY + Math.sin(pitch) * dist,
       Math.cos(pitch) * dist,
     )
-    camera.lookAt(0.06, targetShiftY, 0)
+    camera.lookAt(targetShiftX, targetShiftY, 0)
 
     turntable.rotation.y = state.reducedMotion ? dragYaw : dragYaw + parallaxYaw
 

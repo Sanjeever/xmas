@@ -60,6 +60,7 @@ export function createTurnedWoodTextures(options: {
   const grain = new THREE.Color(options.grainHex)
   const hi = new THREE.Color(options.highlightHex)
   const tmp = new THREE.Color()
+  const srgb = { r: 0, g: 0, b: 0 }
 
   const phaseA = rand() * Math.PI * 2
   const phaseB = rand() * Math.PI * 2
@@ -89,10 +90,11 @@ export function createTurnedWoodTextures(options: {
         tmp.copy(base).lerp(hi, (wave - 0.5) * 1.45)
       }
 
+      tmp.getRGB(srgb, THREE.SRGBColorSpace)
       const idx = (y * width + x) * 4
-      cImg.data[idx] = Math.round(tmp.r * 255)
-      cImg.data[idx + 1] = Math.round(tmp.g * 255)
-      cImg.data[idx + 2] = Math.round(tmp.b * 255)
+      cImg.data[idx] = Math.round(THREE.MathUtils.clamp(srgb.r, 0, 1) * 255)
+      cImg.data[idx + 1] = Math.round(THREE.MathUtils.clamp(srgb.g, 0, 1) * 255)
+      cImg.data[idx + 2] = Math.round(THREE.MathUtils.clamp(srgb.b, 0, 1) * 255)
       cImg.data[idx + 3] = 255
 
       const rough = THREE.MathUtils.clamp(

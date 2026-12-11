@@ -3,7 +3,7 @@ import { BOUGHS, CANOPY_HEIGHT, type BoughTone } from '@/data/tree.ts'
 import { createContactShadowTexture, createTurnedWoodTextures } from './textures.ts'
 
 export const CANOPY_SCALE = 1 / 115
-export const CANOPY_BOTTOM_Y = 0.84
+export const CANOPY_BOTTOM_Y = 0.95
 export const CANOPY_TOP_Y = CANOPY_BOTTOM_Y + CANOPY_HEIGHT * CANOPY_SCALE
 export const TIER_HEIGHT = 50 * CANOPY_SCALE
 export const PLATTER_TOP_Y = 0
@@ -25,10 +25,10 @@ const BOUGH_PALETTE: Record<
   BoughTone,
   { base: string; grain: string; highlight: string; seed: number }
 > = {
-  'bough-1': { base: '#215048', grain: '#153630', highlight: '#2f6a60', seed: 101 },
-  'bough-2': { base: '#286258', grain: '#1a443c', highlight: '#377d71', seed: 202 },
-  'bough-3': { base: '#246d42', grain: '#164b2c', highlight: '#348856', seed: 303 },
-  'bough-4': { base: '#367850', grain: '#235437', highlight: '#489365', seed: 404 },
+  'bough-1': { base: '#214e46', grain: '#173a34', highlight: '#2e675d', seed: 101 },
+  'bough-2': { base: '#286056', grain: '#1c473f', highlight: '#377b6f', seed: 202 },
+  'bough-3': { base: '#246b42', grain: '#184e2f', highlight: '#338455', seed: 303 },
+  'bough-4': { base: '#34764f', grain: '#245739', highlight: '#458f63', seed: 404 },
 }
 
 export const TIER_CONTOURS: readonly TierContour[] = BOUGHS.map((bough, index) => {
@@ -107,12 +107,32 @@ function createTierGeometry(contour: TierContour, upperRadius: number): THREE.La
   return geom
 }
 
+function createFrostAlphaTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 4
+  canvas.height = 64
+  const ctx = canvas.getContext('2d')!
+  const grad = ctx.createLinearGradient(0, 0, 0, 64)
+  grad.addColorStop(0, 'rgba(255,255,255,0.62)')
+  grad.addColorStop(0.52, 'rgba(255,255,255,0.92)')
+  grad.addColorStop(0.78, 'rgba(255,255,255,0.58)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 4, 64)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.flipY = false
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.needsUpdate = true
+  return tex
+}
+
 function createTierFrostRing(contour: TierContour, upperRadius: number): THREE.BufferGeometry {
   const { outerRadius, halfH, tier } = contour
   const radialSegs = 72
   const ringSegs = 6
   const innerBase = Math.max(upperRadius * 0.78, outerRadius * 0.62)
-  const outerBase = outerRadius - halfH * 0.46
+  const outerBase = outerRadius - halfH * 0.42
 
   const positions = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 3)
   const uvs = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 2)
@@ -338,6 +358,8 @@ export function buildMusicTree(options: {
     }),
   )
   const platterMesh = new THREE.Mesh(track(createWalnutPlatterGeometry()), walnutMat)
+  // Tuck the lathe UV seam cleanly to the back (-Z).
+  platterMesh.rotation.y = Math.PI
   platterMesh.castShadow = true
   platterMesh.receiveShadow = true
   root.add(platterMesh)
@@ -488,13 +510,17 @@ export function buildMusicTree(options: {
     boughMaterials.set(tone, mat)
   }
 
+  const frostAlpha = track(createFrostAlphaTexture())
   const frostMat = track(
     new THREE.MeshStandardMaterial({
-      color: '#dfe8f0',
+      color: '#dce6ef',
       bumpMap: options.snowBump,
-      bumpScale: 0.012,
-      roughness: 0.88,
-      metalness: 0.01,
+      bumpScale: 0.01,
+      alphaMap: frostAlpha,
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.9,
+      metalness: 0,
     }),
   )
 
@@ -512,8 +538,9 @@ export function buildMusicTree(options: {
     if (bough.tier >= 2) {
       const frostGeom = track(createTierFrostRing(contour, upperRadius))
       const frostMesh = new THREE.Mesh(frostGeom, frostMat)
-      frostMesh.position.y = -TRUNK_PIVOT_Y
+      frostMesh.position.y = -TRUNK_PIVOT_Y + 0.004
       frostMesh.receiveShadow = true
+      frostMesh.castShadow = false
       treeRig.add(frostMesh)
 
       const spacer = new THREE.Mesh(
