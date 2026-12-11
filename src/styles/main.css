@@ -9,8 +9,7 @@
 html,
 body {
   min-block-size: 100%;
-  overflow-x: clip;
-  background-color: var(--sky-zenith);
+  background-color: var(--room-zenith);
   color: var(--ink-primary);
   font-family: var(--font-body);
   font-size: 16px;
@@ -21,8 +20,9 @@ body {
 
 body {
   background-image:
-    radial-gradient(60% 42% at 50% 42%, var(--sky-halo-blue), transparent 72%),
-    linear-gradient(180deg, var(--sky-zenith) 0%, var(--sky-mid) 56%, var(--sky-horizon) 100%);
+    radial-gradient(48% 36% at 50% 44%, var(--room-warmth), transparent 72%),
+    radial-gradient(95% 80% at 50% 52%, transparent 44%, var(--room-edge) 100%),
+    linear-gradient(180deg, var(--room-zenith) 0%, var(--room-mid) 56%, var(--room-horizon) 100%);
   background-attachment: fixed;
 }
 

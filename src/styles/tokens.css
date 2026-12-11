@@ -1,139 +1,88 @@
+@font-face {
+  font-family: 'XmasSerif';
+  src: url('../assets/fonts/xmas-serif-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'XmasSerif';
+  src: url('../assets/fonts/xmas-serif-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
 
   /* Typography */
-  --font-display: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-display: 'XmasSerif', 'Source Han Serif SC', 'Noto Serif CJK SC', 'Noto Serif SC',
+    'Songti SC', 'STSong', Georgia, serif;
   --font-body: ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', sans-serif;
+    'Microsoft YaHei UI', sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  /* Night sky evolved from the 2022–2023 #2c3e50 backdrop */
-  --sky-zenith: #0b141e;
-  --sky-mid: #162635;
-  --sky-horizon: #263a4b;
-  --sky-halo: rgba(244, 211, 72, 0.16);
-  --sky-halo-lit: rgba(244, 211, 72, 0.28);
-  --sky-halo-blue: rgba(55, 121, 158, 0.16);
-  --star-dust: rgba(244, 239, 224, 0.45);
+  /* Pine-ink nocturnal room atmosphere */
+  --room-edge: #080d13;
+  --room-zenith: #0b1118;
+  --room-mid: #131d28;
+  --room-horizon: #1d2732;
+  --room-warmth: rgba(214, 168, 92, 0.085);
 
-  /* Twilight snowbank */
-  --snow-far: #2f4658;
-  --snow-top: #d6e2eb;
-  --snow-mid: #b3c5d4;
-  --snow-low: #94abc0;
-  --snow-rim: rgba(255, 255, 255, 0.46);
-  --snow-mound: rgba(214, 226, 235, 0.16);
-  --snow-mound-edge: rgba(214, 226, 235, 0.04);
-  --snow-trunk-cast: rgba(7, 16, 24, 0.56);
+  /* Ink hierarchy */
+  --ink-primary: #efe8da;
+  --ink-secondary: #c9c3b6;
+  --ink-muted: #98a2ab;
+  --ink-subtle: #6f7c88;
+  --ink-on-brass: #1c1409;
 
-  /* Ink */
-  --ink-primary: #f3ecdd;
-  --ink-muted: #c2ced8;
-  --ink-subtle: #90a2b2;
-  --ink-on-brass: #1c1608;
-  --ink-on-bulb: rgba(255, 252, 245, 0.9);
-  --ink-on-bulb-shadow: rgba(6, 15, 22, 0.58);
-  --ink-on-gold: rgba(42, 30, 5, 0.8);
+  /* Burnished brass accents */
+  --brass-hi: #f1d898;
+  --brass: #d4ae5e;
+  --brass-lo: #8d6d30;
+  --brass-hairline: rgba(212, 174, 94, 0.3);
+  --brass-glow: rgba(223, 178, 74, 0.48);
 
-  /* Brass accents & chrome */
-  --brass: #e8c664;
-  --brass-bright: #f8e39c;
-  --brass-deep: #8b6d29;
-  --brass-idle: #b99b52;
-  --brass-edge: rgba(244, 211, 72, 0.38);
-  --brass-ring: rgba(248, 227, 156, 0.52);
-  --brass-halo: rgba(244, 211, 72, 0.56);
+  /* Paper & cabinet surfaces (for compact popovers & postcard dialog) */
+  --surface-panel: rgba(15, 22, 30, 0.92);
+  --surface-panel-solid: #111922;
+  --surface-card: #17212c;
+  --surface-card-paper: #efe7d8;
+  --surface-card-ink: #1e2429;
+  --surface-card-muted: #5b6166;
+  --surface-hover: rgba(239, 232, 218, 0.07);
+  --surface-active: rgba(239, 232, 218, 0.13);
+  --hairline: rgba(239, 232, 218, 0.12);
+  --hairline-strong: rgba(239, 232, 218, 0.24);
+  --scrim: rgba(5, 9, 14, 0.72);
 
-  /* Surfaces */
-  --surface-control: rgba(14, 26, 37, 0.62);
-  --surface-control-hover: rgba(24, 42, 58, 0.86);
-  --surface-control-active: rgba(31, 53, 72, 0.94);
-  --surface-border: rgba(230, 237, 243, 0.17);
-  --surface-border-hover: rgba(230, 237, 243, 0.32);
-  --surface-dialog: #12202d;
-  --surface-dialog-edge: rgba(236, 226, 200, 0.18);
-  --surface-field: #0b151e;
-  --backdrop-scrim: rgba(6, 12, 18, 0.72);
+  /* Calibrated vintage blown-glass palette (red / gold / blue / pink) */
+  --bulb-red: #b83c35;
+  --bulb-red-glow: rgba(218, 96, 86, 0.85);
+  --bulb-gold: #dfb24a;
+  --bulb-gold-glow: rgba(236, 194, 98, 0.85);
+  --bulb-blue: #3c7391;
+  --bulb-blue-glow: rgba(110, 178, 214, 0.85);
+  --bulb-pink: #cf7696;
+  --bulb-pink-glow: rgba(228, 142, 173, 0.85);
 
-  /* 2023 tree boughs (e8a5f45) */
-  --bough-1: #2d6359;
-  --bough-1-hi: #3a7c70;
-  --bough-1-lo: #1c413a;
-  --bough-2: #32776a;
-  --bough-2-hi: #419283;
-  --bough-2-lo: #1f4f46;
-  --bough-3: #268b4c;
-  --bough-3-hi: #34a55f;
-  --bough-3-lo: #185b31;
-  --bough-4: #459763;
-  --bough-4-hi: #58ae77;
-  --bough-4-lo: #2b6440;
-  --bough-rim: rgba(232, 248, 238, 0.14);
-  --bough-shadow: rgba(7, 23, 18, 0.52);
-
-  /* 2023 trunk (e8a5f45) */
-  --trunk-main: #9e6328;
-  --trunk-hi: #b6783a;
-  --trunk-lo: #6b4016;
-  --trunk-shadow: rgba(7, 20, 17, 0.5);
-  --garland-wire: rgba(239, 214, 152, 0.24);
-
-  /* 2023 bulb quartet (src/config.json) */
-  --bulb-gold: #f4d348;
-  --bulb-gold-core: #fff8d4;
-  --bulb-gold-deep: #8c6c11;
-  --bulb-gold-glow: rgba(244, 211, 72, 0.86);
-  --bulb-gold-wash: rgba(244, 211, 72, 0.34);
-
-  --bulb-blue: #37799e;
-  --bulb-blue-core: #cef0ff;
-  --bulb-blue-deep: #1a4157;
-  --bulb-blue-glow: rgba(116, 198, 240, 0.88);
-  --bulb-blue-wash: rgba(94, 178, 224, 0.34);
-
-  --bulb-red: #bb3e39;
-  --bulb-red-core: #ffd4ce;
-  --bulb-red-deep: #651b18;
-  --bulb-red-glow: rgba(236, 111, 102, 0.88);
-  --bulb-red-wash: rgba(224, 98, 88, 0.34);
-
-  --bulb-pink: #e388b1;
-  --bulb-pink-core: #ffe4f0;
-  --bulb-pink-deep: #7f3858;
-  --bulb-pink-glow: rgba(244, 154, 195, 0.88);
-  --bulb-pink-wash: rgba(232, 138, 181, 0.34);
-
-  --bulb-specular: rgba(255, 255, 255, 0.72);
-  --bulb-shade: rgba(5, 13, 18, 0.42);
-
-  /* 2022 snowman easter egg (66e4402) */
-  --snowman-body: #ffffff;
-  --snowman-shade: #f4ede3;
-  --snowman-neck: #e8ddd5;
-  --snowman-eye: #20313d;
-  --snowman-highlight: #ffffff;
-  --snowman-nose: #fa9b7d;
-  --snowman-mouth: #c9aba5;
-  --snowman-button: #ec7671;
-  --snowman-blush: #f7d2d5;
-  --snowman-arm: #d98e6f;
-  --snowman-shadow: rgba(68, 102, 112, 0.38);
-
-  /* Timeline trace */
-  --trace-rail: rgba(238, 225, 194, 0.2);
-  --trace-fill: rgba(244, 211, 72, 0.62);
-  --trace-head: #f8e39c;
+  /* Music-box punched strip */
+  --strip-line: rgba(239, 232, 218, 0.09);
+  --strip-rail: rgba(239, 232, 218, 0.34);
+  --strip-fill: #e2be70;
+  --strip-needle: #f6e3b0;
 
   /* Feedback & focus */
-  --status-ok: #8fd8ab;
-  --status-error: #f29a91;
-  --status-surface: #0f1d29;
-  --focus-ring: #f8e39c;
+  --status-ok: #8ec9a4;
+  --status-error: #e69288;
+  --focus-ring: #f1d898;
 
-  /* Radii & layout */
-  --radius-pill: 999px;
-  --radius-card: 18px;
-  --radius-field: 10px;
-  --stage-max-width: 1120px;
-  --shadow-dialog: 0 24px 64px rgba(3, 8, 13, 0.62);
+  /* Geometry */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --shadow-panel: 0 22px 56px rgba(2, 5, 10, 0.66);
+  --stage-max-width: 1180px;
 }
