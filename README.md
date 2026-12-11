@@ -1,34 +1,44 @@
-# xmas-2023
+# 八音树
 
-Show a Xmas tree on browser.
-Build with Vue3(TSX) + Vite + Typescript + UnoCSS
+一份 2026 年的圣诞网页礼物，延续仓库 2022 与 2023 年的历史：
 
-> 一年一度的纪念耶稣基督诞生的节日 - 圣诞节 🎄，主要是在 12 月 25 日 ⛄❄️，当然最热闹的是圣诞节的前一天 - 平安夜 🌃。在中国，因为 “苹” 与 “平” 读音相同，平安夜朋友之间也会互相赠送苹果 🍎🍏。这是全世界数十亿人的宗教和文化庆祝活动，假期的现代流行习俗包括送礼 🎁，完成降临节日历或降临节花圈 🏵️，圣诞节音乐和颂歌 🎶，观看耶稣降生的戏剧，交换圣诞贺卡，教堂礼拜，特别餐点 🍽️，圣诞节饼干 🍪 和各种展示圣诞节装饰品，包括圣诞树 🎄，圣诞灯 💡，耶稣诞生场景，花环，槲寄生和冬青树。 圣诞节就要来了，这一期我们准备了许多圣诞相关的表情，在这个属于一家人的节日里，家人 👨👩👧👦 聚在一起，在热壁炉旁等圣诞老人 🎅🦌🛷 和他的礼物 🎄 🎁 🧦，喝一杯葡萄酒 🍷 或香槟 🍾，白天去教堂 ⛪ 做祷告 🙏。有了这些表情符号，你可以向每个人展示你温暖的内心！ We wish you a Merry Christmas and a happy New Year!🎶🔔 Jingle Bells 🔔🎶
->
-> The annual holiday commemorating the birth of Jesus Christ - Christmas 🎄 - falls mainly on December 25 ⛄❄️, but of course the most festive is the day before Christmas Day - Christmas Eve 🌃. In China, friends also give each other apples on Christmas Eve 🍎🍏 because "apples" is pronounced the same as "ping". It is a religious and cultural celebration for billions of people around the world, and popular modern customs for the holiday include gift-giving 🎁, completing an Advent calendar or Advent wreath 🏵️, Christmas music and carols 🎶, watching nativity plays, exchanging Christmas cards, church services, special meals 🍽️, Christmas cookies 🍪 and various displays of Christmas decorations, including Christmas trees 🎄, Christmas lights 💡, nativity scenes, wreaths, mistletoe and holly trees. Christmas is coming and in this issue we have prepared many Christmas related emojis for a family holiday where families 👨👩👧👦 get together and wait by the hot fireplace for Santa Claus 🎅🦌🛷 and his gifts 🎄🎁🧦, have a glass of wine 🍷 or champagne 🍾 and go to church during the day ⛪ for prayers 🙏. With these emojis, you can show everyone your warm heart! We wish you a Merry Christmas and a happy New Year!🎶🔔 Jingle Bells 🔔🎶
->
-> **Translated with www.DeepL.com/Translator (free version)**
->
-> from [圣诞节表情专集 - Emoji 收藏合集 - EmojiXD](https://emojixd.com/pocket/christmas)
+- **2023 年的树**（`e8a5f45`）：保留八层胶囊树冠、四色松绿渐变、木头树干与四色球灯的原始八处坐标，自下而上对应 C5–C6 一个自然大调八度。
+- **2022 年的雪人**（`66e4402`）：保留飘雪纹理精灵，并将那只会挥手的 CSS 雪人藏作彩蛋（连敲树干 3 次，或在树上弹响《铃儿响叮当》前六音 `3 3 3 3 3 3`）。
+- **2026 年的铃声与信**：铃声由 Rust 编译为 WebAssembly，在浏览器 `AudioWorklet` 中实时合成多泛音八音盒音色、立体声声像与混响；在不支持 `AudioWorklet` 的非安全上下文中，改用同一份 `.wasm` 模块渲染立体声 `AudioBuffer`。弹出的旋律连同 10ms 精度的停顿间隔与可选附言会编码进 URL hash（`#m=...`），仅在链接内传递，不经过服务器。
 
-## Project Setup
+## 弹奏与分享
+
+- 鼠标点击、触屏轻点，或键盘数字键 `1`–`8` / 字母键 `A`–`K` 可弹响八盏灯。
+- 下方音迹按真实间隔排列音点，长停顿与连音会直接留在线上。
+- 点击树顶星星可回放当前旋律；收到链接的朋友点亮星星即可按原节奏重听，也可以回寄一首。
+
+## 链接编码
+
+`#m=<base64url>` 采用版本号 + 紧凑二进制布局（实现见 [`src/melody/codec.ts`](src/melody/codec.ts)）：
+
+- 最多保留 96 个音符，单次录制间隔上限 8 秒（量化精度 10ms，支持同时按下的和音 `dt = 0`）。
+- 间隔不超过 150ms 占 1 字节，其余占 2 字节。
+- 附言可选，限 48 个字符（最多 192 字节 UTF-8）。
+
+## 本地开发
+
+环境要求：Node.js、pnpm；如需重新编译 `.wasm`，另需 Rust 工具链及 `wasm32-unknown-unknown` 目标（仓库已附带编译产物 `src/assets/bell_synth.wasm`）。
 
 ```sh
 pnpm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
 pnpm dev
 ```
 
-### Type-Check, Compile and Minify for Production
+常用命令：
 
 ```sh
-pnpm build
+pnpm build       # Vue 类型检查并构建生产包
+pnpm preview     # 预览生产构建
+pnpm test        # 运行旋律编解码测试
+pnpm wasm:test   # 运行 Rust 合成器单元测试
+pnpm wasm:build  # 从 crates/bell-synth 重新编译 src/assets/bell_synth.wasm
 ```
 
-## thanks
+## 致谢
 
-- [APlayer](https://github.com/DIYgod/APlayer)
+- 2022 年雪人造型改写自 [pokecoder 的 CodePen 作品](https://codepen.io/pokecoder/pen/abLLwQM)。
