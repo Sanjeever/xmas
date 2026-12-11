@@ -6,7 +6,13 @@ import MelodyTrace from '@/components/MelodyTrace.vue'
 import MusicTree, { type StarState } from '@/components/MusicTree.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
 import SnowfallLayer from '@/components/SnowfallLayer.vue'
-import { BULBS, KEY_TO_BULB_INDEX } from '@/data/tree.ts'
+import SnowmanEasterEgg from '@/components/SnowmanEasterEgg.vue'
+import {
+  BULBS,
+  KEY_TO_BULB_INDEX,
+  SNOWMAN_SECRET_SEQUENCE,
+  TRUNK_UNLOCK_TAPS,
+} from '@/data/tree.ts'
 import {
   buildGiftUrl,
   clampDeltaMs,
@@ -46,6 +52,13 @@ const starSpark = ref(0)
 const litBulbs = ref<boolean[]>(BULBS.map(() => false))
 const pulseCounts = ref<number[]>(BULBS.map(() => 0))
 const glowTimers: Array<number | undefined> = BULBS.map(() => undefined)
+
+const snowmanVisible = ref(false)
+const snowmanHop = ref(0)
+const snowmanNotice = ref('')
+const trunkNudge = ref(0)
+let trunkTaps = 0
+let recentNotes: number[] = []
 
 const activeNotes = computed(() => (mode.value === 'gift' ? giftNotes.value : recordedNotes.value))
 const activeDurationMs = computed(() => getNoteOffsets(activeNotes.value).totalMs)
@@ -94,6 +107,7 @@ const player = createMelodyPlayer({
       return
     }
     flashBulb(note)
+    checkSnowmanMelody(note)
     void engine.playBell(bulb.index, bulb.pan).catch(reportAudioFailure)
   },
   onProgress(elapsedMs) {
@@ -157,6 +171,63 @@ async function startPlayback(withStarChime: boolean, leadInMs: number) {
   player.start(notes, leadInMs)
 }
 
+function checkSnowmanMelody(noteIndex: number) {
+  if (snowmanVisible.value) {
+    return
+  }
+  recentNotes = [...recentNotes.slice(-(SNOWMAN_SECRET_SEQUENCE.length - 1)), noteIndex]
+  const matched =
+    recentNotes.length === SNOWMAN_SECRET_SEQUENCE.length &&
+    recentNotes.every((note, idx) => note === SNOWMAN_SECRET_SEQUENCE[idx])
+  if (matched) {
+    recentNotes = []
+    snowmanVisible.value = true
+    snowmanHop.value += 1
+    snowmanNotice.value = '2022 年会挥手的雪人从树后探出了头'
+    void engine.playSnowman().catch(reportAudioFailure)
+  }
+}
+
+async function handleTapTrunk() {
+  trunkNudge.value += 1
+  const currentStep = trunkTaps
+  trunkTaps += 1
+
+  if (trunkTaps >= TRUNK_UNLOCK_TAPS) {
+    trunkTaps = 0
+    snowmanVisible.value = !snowmanVisible.value
+    if (snowmanVisible.value) {
+      snowmanHop.value += 1
+      snowmanNotice.value = '2022 年会挥手的雪人从树后探出了头'
+      try {
+        audioError.value = ''
+        await engine.playSnowman()
+      } catch {
+        reportAudioFailure()
+      }
+      return
+    }
+    snowmanNotice.value = '雪人躲回了雪地后面'
+  }
+
+  try {
+    audioError.value = ''
+    await engine.playWoodTap(currentStep)
+  } catch {
+    reportAudioFailure()
+  }
+}
+
+async function handleGreetSnowman() {
+  snowmanHop.value += 1
+  try {
+    audioError.value = ''
+    await engine.playSnowman()
+  } catch {
+    reportAudioFailure()
+  }
+}
+
 async function handlePlayBulb(index: number) {
   const bulb = BULBS[index]
   if (!bulb) {
@@ -179,6 +250,7 @@ async function handlePlayBulb(index: number) {
   }
 
   flashBulb(index)
+  checkSnowmanMelody(index)
   try {
     audioError.value = ''
     await engine.playBell(bulb.index, bulb.pan)
@@ -365,10 +437,22 @@ onUnmounted(() => {
           :star-label="starLabel"
           :star-spark="starSpark"
           :dim-labels="mode === 'gift'"
+          trunk-interactive
+          :trunk-nudge="trunkNudge"
           @play-bulb="handlePlayBulb"
           @press-star="handlePressStar"
-        />
+          @tap-trunk="handleTapTrunk"
+        >
+          <template #beside-trunk>
+            <SnowmanEasterEgg
+              :visible="snowmanVisible"
+              :hop-count="snowmanHop"
+              @greet="handleGreetSnowman"
+            />
+          </template>
+        </MusicTree>
       </div>
+      <p class="sr-only" role="status">{{ snowmanNotice }}</p>
 
       <section class="console" aria-label="旋律控制">
         <template v-if="mode === 'broken'">
