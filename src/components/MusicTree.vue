@@ -186,7 +186,7 @@ function onBulbClick(event: MouseEvent, index: number) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  inline-size: min(360px, 86cqi, calc((100dvh - 252px) * 0.675));
+  inline-size: min(360px, 86cqi, calc((100dvh - 334px) * 0.675));
   min-inline-size: 230px;
   aspect-ratio: 360 / 530;
   user-select: none;
@@ -371,6 +371,7 @@ function onBulbClick(event: MouseEvent, index: number) {
 }
 
 .boughs {
+  filter: saturate(.86) brightness(.90);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -497,12 +498,13 @@ function onBulbClick(event: MouseEvent, index: number) {
   position: absolute;
   inset: 14%;
   border-radius: 50%;
-  border: 1.5px solid var(--c-core);
+  border: 2px solid var(--c-core);
+  box-shadow: 0 0 6px var(--c-glow);
   opacity: 0;
   pointer-events: none;
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: chime-ring 0.88s cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+    animation: chime-ring 0.34s ease-out forwards;
   }
 }
 
@@ -566,7 +568,7 @@ function onBulbClick(event: MouseEvent, index: number) {
   font-variant-numeric: tabular-nums;
   color: var(--c-label);
   text-shadow: var(--c-label-shadow);
-  opacity: 0.68;
+  opacity: 0.9;
   transition: opacity 0.25s ease;
   z-index: 3;
 }
@@ -607,8 +609,13 @@ function onBulbClick(event: MouseEvent, index: number) {
   transition-duration: 0.06s;
 }
 
+.bulb-hit.is-lit .bulb-index {
+  color: var(--ink-on-gold);
+  text-shadow: none;
+}
+
 .bulb-hit.is-lit .bulb-orb::after {
-  opacity: 0.86;
+  opacity: 1;
   transition-duration: 0.05s;
 }
 

@@ -27,7 +27,7 @@ import {
 
 type ViewMode = 'compose' | 'gift' | 'broken'
 
-const BULB_GLOW_MS = 640
+const BULB_GLOW_MS = 320
 const COMPOSE_LEAD_IN_MS = 100
 const GIFT_LEAD_IN_MS = 520
 
@@ -499,6 +499,17 @@ onUnmounted(() => {
       <p v-if="mode === 'gift' && giftMessage" class="dedication">{{ giftMessage }}</p>
 
       <div class="tree-frame">
+        <svg class="snow-horizon" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="distant-snow" x2="0" y2="1" gradientUnits="objectBoundingBox">
+              <stop stop-color="#4b697a" /><stop offset=".45" stop-color="#324c60" />
+              <stop offset="1" stop-color="#263a4b" />
+            </linearGradient>
+          </defs>
+          <path d="M0 29Q180 1 360 27T710 49Q890 54 1040 27T1440 19V160H0Z" fill="#334e60" />
+          <path d="M0 55Q180 67 320 51T690 46Q865 59 1020 53T1440 32V160H0Z" fill="url(#distant-snow)" />
+          <path d="M0 55Q180 67 320 51T690 46Q865 59 1020 53T1440 32" fill="none" stroke="#a5bece" opacity=".29" />
+        </svg>
         <MusicTree
           :lit-bulbs="litBulbs"
           :pulse-counts="pulseCounts"
@@ -710,7 +721,7 @@ onUnmounted(() => {
   gap: 1.05rem;
   inline-size: min(100%, var(--stage-max-width));
   margin-inline: auto;
-  padding: 0.5rem 1.25rem 2rem;
+  padding: 0.5rem 1.25rem clamp(3.8rem, 8dvh, 5.5rem);
   z-index: 6;
 }
 
@@ -725,19 +736,41 @@ onUnmounted(() => {
 }
 
 .tree-frame {
+  position: relative;
   display: flex;
   justify-content: center;
   inline-size: 100%;
   container-type: inline-size;
 }
 
+.snow-horizon {
+  position: absolute;
+  top: calc(100% - 46px);
+  left: 50%;
+  width: 100vw;
+  height: 150px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tree-frame::before {
+  content: '';
+  position: absolute;
+  top: calc(100% + 103px);
+  width: 100vw;
+  height: 100vh;
+  background: var(--sky-horizon);
+  pointer-events: none;
+}
+
 .console {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.8rem;
+  gap: 0.55rem;
   inline-size: min(100%, 460px);
-  min-block-size: 5.5rem;
+  min-block-size: 10.5rem;
 }
 
 .whisper {
@@ -804,12 +837,12 @@ onUnmounted(() => {
 }
 
 .snowbank {
-  position: fixed;
+  position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
-  block-size: clamp(72px, 12dvh, 128px);
+  block-size: clamp(48px, 7dvh, 80px);
   pointer-events: none;
-  z-index: 1;
+  z-index: 7;
 }
 
 .snowbank-svg {
