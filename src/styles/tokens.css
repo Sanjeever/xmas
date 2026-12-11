@@ -1,0 +1,137 @@
+:root {
+  color-scheme: dark;
+
+  /* Typography */
+  --font-display: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Night sky evolved from the 2022–2023 #2c3e50 backdrop */
+  --sky-zenith: #0b141e;
+  --sky-mid: #162635;
+  --sky-horizon: #263a4b;
+  --sky-halo: rgba(244, 211, 72, 0.16);
+  --sky-halo-lit: rgba(244, 211, 72, 0.28);
+  --sky-halo-blue: rgba(55, 121, 158, 0.16);
+  --star-dust: rgba(244, 239, 224, 0.45);
+
+  /* Twilight snowbank */
+  --snow-far: #2f4658;
+  --snow-top: #d6e2eb;
+  --snow-mid: #b3c5d4;
+  --snow-low: #94abc0;
+  --snow-rim: rgba(255, 255, 255, 0.46);
+  --snow-trunk-cast: rgba(16, 33, 46, 0.34);
+
+  /* Ink */
+  --ink-primary: #f3ecdd;
+  --ink-muted: #c2ced8;
+  --ink-subtle: #90a2b2;
+  --ink-on-brass: #1c1608;
+  --ink-on-bulb: rgba(255, 250, 240, 0.82);
+  --ink-on-gold: rgba(38, 28, 6, 0.72);
+
+  /* Brass accents & chrome */
+  --brass: #e8c664;
+  --brass-bright: #f8e39c;
+  --brass-deep: #8b6d29;
+  --brass-idle: #b99b52;
+  --brass-edge: rgba(244, 211, 72, 0.38);
+  --brass-ring: rgba(248, 227, 156, 0.52);
+  --brass-halo: rgba(244, 211, 72, 0.56);
+
+  /* Surfaces */
+  --surface-control: rgba(14, 26, 37, 0.62);
+  --surface-control-hover: rgba(24, 42, 58, 0.86);
+  --surface-control-active: rgba(31, 53, 72, 0.94);
+  --surface-border: rgba(230, 237, 243, 0.17);
+  --surface-border-hover: rgba(230, 237, 243, 0.32);
+  --surface-dialog: #12202d;
+  --surface-dialog-edge: rgba(236, 226, 200, 0.18);
+  --surface-field: #0b151e;
+  --backdrop-scrim: rgba(6, 12, 18, 0.72);
+
+  /* 2023 tree boughs (e8a5f45) */
+  --bough-1: #2d6359;
+  --bough-1-hi: #3a7c70;
+  --bough-1-lo: #1c413a;
+  --bough-2: #32776a;
+  --bough-2-hi: #419283;
+  --bough-2-lo: #1f4f46;
+  --bough-3: #268b4c;
+  --bough-3-hi: #34a55f;
+  --bough-3-lo: #185b31;
+  --bough-4: #459763;
+  --bough-4-hi: #58ae77;
+  --bough-4-lo: #2b6440;
+  --bough-rim: rgba(232, 248, 238, 0.14);
+  --bough-shadow: rgba(7, 23, 18, 0.52);
+
+  /* 2023 trunk (e8a5f45) */
+  --trunk-main: #9e6328;
+  --trunk-hi: #b6783a;
+  --trunk-lo: #6b4016;
+  --trunk-snow: rgba(224, 235, 243, 0.88);
+  --trunk-shadow: rgba(7, 20, 17, 0.5);
+  --garland-wire: rgba(239, 214, 152, 0.24);
+
+  /* 2023 bulb quartet (src/config.json) */
+  --bulb-gold: #f4d348;
+  --bulb-gold-core: #fff8d4;
+  --bulb-gold-deep: #8c6c11;
+  --bulb-gold-glow: rgba(244, 211, 72, 0.86);
+  --bulb-gold-wash: rgba(244, 211, 72, 0.34);
+
+  --bulb-blue: #37799e;
+  --bulb-blue-core: #cef0ff;
+  --bulb-blue-deep: #1a4157;
+  --bulb-blue-glow: rgba(116, 198, 240, 0.88);
+  --bulb-blue-wash: rgba(94, 178, 224, 0.34);
+
+  --bulb-red: #bb3e39;
+  --bulb-red-core: #ffd4ce;
+  --bulb-red-deep: #651b18;
+  --bulb-red-glow: rgba(236, 111, 102, 0.88);
+  --bulb-red-wash: rgba(224, 98, 88, 0.34);
+
+  --bulb-pink: #e388b1;
+  --bulb-pink-core: #ffe4f0;
+  --bulb-pink-deep: #7f3858;
+  --bulb-pink-glow: rgba(244, 154, 195, 0.88);
+  --bulb-pink-wash: rgba(232, 138, 181, 0.34);
+
+  --bulb-specular: rgba(255, 255, 255, 0.72);
+  --bulb-shade: rgba(5, 13, 18, 0.42);
+
+  /* 2022 snowman easter egg (66e4402) */
+  --snowman-body: #ffffff;
+  --snowman-shade: #f4ede3;
+  --snowman-neck: #e8ddd5;
+  --snowman-eye: #20313d;
+  --snowman-highlight: #ffffff;
+  --snowman-nose: #fa9b7d;
+  --snowman-mouth: #c9aba5;
+  --snowman-button: #ec7671;
+  --snowman-blush: #f7d2d5;
+  --snowman-arm: #d98e6f;
+  --snowman-shadow: rgba(68, 102, 112, 0.38);
+
+  /* Timeline trace */
+  --trace-rail: rgba(238, 225, 194, 0.2);
+  --trace-fill: rgba(244, 211, 72, 0.62);
+  --trace-head: #f8e39c;
+
+  /* Feedback & focus */
+  --status-ok: #8fd8ab;
+  --status-error: #f29a91;
+  --status-surface: #0f1d29;
+  --focus-ring: #f8e39c;
+
+  /* Radii & layout */
+  --radius-pill: 999px;
+  --radius-card: 18px;
+  --radius-field: 10px;
+  --stage-max-width: 1120px;
+  --shadow-dialog: 0 24px 64px rgba(3, 8, 13, 0.62);
+}

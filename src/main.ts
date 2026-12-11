@@ -1,10 +1,6 @@
 import { createApp } from 'vue'
-import App from './App'
-import 'virtual:uno.css'
-import '@unocss/reset/tailwind-compat.css'
-import "aplayer/dist/APlayer.min.css";
-import './assets/main.css'
-import './assets/dot-loader.css'
+import './styles/tokens.css'
+import './styles/main.css'
+import App from './App.vue'
 
-const app = createApp(App)
-app.mount('#app')
+createApp(App).mount('#app')

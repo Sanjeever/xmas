@@ -1,0 +1,60 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  min-block-size: 100%;
+  overflow-x: clip;
+  background-color: var(--sky-zenith);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-image:
+    radial-gradient(60% 42% at 50% 42%, var(--sky-halo-blue), transparent 72%),
+    linear-gradient(180deg, var(--sky-zenith) 0%, var(--sky-mid) 56%, var(--sky-horizon) 100%);
+  background-attachment: fixed;
+}
+
+#app {
+  min-block-size: 100dvh;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, input, a):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  transition: none;
+}
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
