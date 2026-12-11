@@ -5,7 +5,10 @@ import {
   CANOPY_TOP_Y,
   PLATTER_SNOW_RADIUS,
 } from './buildTree.ts'
-import { createSnowDetailTextures } from './textures.ts'
+import {
+  createSnowDetailTextures,
+  type SurfaceDetailTextures,
+} from './textures.ts'
 
 export const PLOW_ORBIT_RADIUS = 1.77
 
@@ -128,6 +131,7 @@ const BURST_COUNT = 72
 export interface BuiltSnow {
   moundGroup: THREE.Group
   airGroup: THREE.Group
+  detail: SurfaceDetailTextures
   triggerCanopyShake: () => void
   setPixelRatio: (dpr: number) => void
   setTreeGlow: (level: number) => void
@@ -427,6 +431,7 @@ export function buildSnow(options: {
   return {
     moundGroup,
     airGroup,
+    detail,
     triggerCanopyShake() {
       burstDirty = true
       for (let i = 0; i < 28; i++) {

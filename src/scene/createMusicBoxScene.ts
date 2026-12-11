@@ -19,7 +19,6 @@ import {
 import {
   createGlowSpriteTexture,
   createNocturnalEnvironment,
-  createSnowBumpTexture,
   createTabletopTextures,
 } from './textures.ts'
 
@@ -238,7 +237,6 @@ export function createMusicBoxScene(
   tabletop.receiveShadow = true
   scene.add(tabletop)
 
-  const snowBump = createSnowBumpTexture(42)
   const glowTexture = createGlowSpriteTexture()
 
   const stageGroup = new THREE.Group()
@@ -270,10 +268,18 @@ export function createMusicBoxScene(
   stageGroup.add(snow.moundGroup)
   scene.add(snow.airGroup)
 
-  const snowman = buildSnowman({ snowBump, brassMaterial: tree.brassMaterial })
+  const snowman = buildSnowman({
+    snowDetail: snow.detail,
+    brassMaterial: tree.brassMaterial,
+    anisotropy,
+  })
   stageGroup.add(snowman.root)
 
-  const snowplow = buildSnowplow({ snowBump, glowTexture })
+  const snowplow = buildSnowplow({
+    snowDetail: snow.detail,
+    glowTexture,
+    onHeadlampUpdate: snow.setHeadlampSpot,
+  })
   stageGroup.add(snowplow.root)
 
   const trunkAnchor = new THREE.Object3D()
@@ -505,6 +511,7 @@ export function createMusicBoxScene(
       dt,
       elapsed,
       state.snowmanVisible,
+      allowAmbient,
       state.reducedMotion
     )
     const plowStep = snowplow.update(
@@ -718,7 +725,6 @@ export function createMusicBoxScene(
       tabletopTex.dispose()
       tabletopGeom.dispose()
       tabletopMat.dispose()
-      snowBump.dispose()
       glowTexture.dispose()
       environment.dispose()
       renderer.dispose()
