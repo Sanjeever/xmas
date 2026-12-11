@@ -1,0 +1,416 @@
+import * as THREE from 'three'
+import { CANOPY_BOTTOM_Y, CANOPY_TOP_Y, PLATTER_SNOW_RADIUS, TIER_CONTOURS } from './buildTree.ts'
+
+export const PLOW_ORBIT_RADIUS = 1.79
+
+/**
+ * Shared heightfield for the circular snow mound resting inside the walnut platter.
+ * Flattens softly around PLOW_ORBIT_RADIUS so the miniature snowplow runs cleanly.
+ */
+export function sampleSnowHeight(x: number, z: number): number {
+  const r = Math.hypot(x, z)
+  const normR = Math.min(r / PLATTER_SNOW_RADIUS, 1)
+  const centerSwell = 0.165 * Math.exp(-r * r * 0.95)
+  const basePlate = 0.045 * (1 - Math.pow(normR, 3.6))
+  const edgeFade = Math.max(0, 1 - Math.pow(normR, 2.4))
+  const laneDist = (r - PLOW_ORBIT_RADIUS) / 0.36
+  const laneMask = 1 - 0.78 * Math.exp(-laneDist * laneDist)
+  const drift =
+    (0.028 * Math.sin(x * 1.45 + 0.5) * Math.cos(z * 1.25 - 0.35) +
+      0.018 * Math.max(0, -z / PLATTER_SNOW_RADIUS)) *
+    edgeFade *
+    laneMask
+  return 0.008 + basePlate + centerSwell + drift
+}
+
+function createSnowMoundGeometry(): THREE.BufferGeometry {
+  const radialSegs = 92
+  const ringSegs = 28
+  const positions = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 3)
+  const uvs = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 2)
+  const indices: number[] = []
+
+  for (let i = 0; i <= radialSegs; i++) {
+    const theta = (i / radialSegs) * Math.PI * 2
+    const cosT = Math.cos(theta)
+    const sinT = Math.sin(theta)
+    for (let j = 0; j <= ringSegs; j++) {
+      const frac = j / ringSegs
+      const r = Math.max(0.002, frac * PLATTER_SNOW_RADIUS)
+      const x = cosT * r
+      const z = sinT * r
+      const y = j === ringSegs ? -0.025 : sampleSnowHeight(x, z)
+      const idx = i * (ringSegs + 1) + j
+      positions[idx * 3] = x
+      positions[idx * 3 + 1] = y
+      positions[idx * 3 + 2] = z
+      uvs[idx * 2] = x * 0.42 + 0.5
+      uvs[idx * 2 + 1] = z * 0.42 + 0.5
+    }
+  }
+
+  for (let i = 0; i < radialSegs; i++) {
+    for (let j = 0; j < ringSegs; j++) {
+      const a = i * (ringSegs + 1) + j
+      const b = (i + 1) * (ringSegs + 1) + j
+      const c = a + 1
+      const d = b + 1
+      indices.push(a, b, c, b, d, c)
+    }
+  }
+
+  const geom = new THREE.BufferGeometry()
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
+  geom.setIndex(indices)
+  geom.computeVertexNormals()
+  return geom
+}
+
+function createSnowSparkles(count = 520): THREE.Points {
+  const positions = new Float32Array(count * 3)
+  const dirs = new Float32Array(count * 3)
+  const phases = new Float32Array(count)
+  const sizes = new Float32Array(count)
+
+  let seed = 9001
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 0xffffffff
+  }
+
+  for (let i = 0; i < count; i++) {
+    const r = Math.sqrt(rand()) * (PLATTER_SNOW_RADIUS - 0.14)
+    const theta = rand() * Math.PI * 2
+    const x = Math.cos(theta) * r
+    const z = Math.sin(theta) * r
+    positions[i * 3] = x
+    positions[i * 3 + 1] = sampleSnowHeight(x, z) + 0.008
+    positions[i * 3 + 2] = z
+
+    // Random tilted ice-crystal micro-facet normal biased upward.
+    const nx = (rand() - 0.5) * 0.9
+    const ny = 0.65 + rand() * 0.55
+    const nz = (rand() - 0.5) * 0.9
+    const inv = 1 / Math.hypot(nx, ny, nz)
+    dirs[i * 3] = nx * inv
+    dirs[i * 3 + 1] = ny * inv
+    dirs[i * 3 + 2] = nz * inv
+
+    phases[i] = rand() * Math.PI * 2
+    sizes[i] = 1.15 + rand() * 1.45
+  }
+
+  const geom = new THREE.BufferGeometry()
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geom.setAttribute('aFacet', new THREE.BufferAttribute(dirs, 3))
+  geom.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1))
+  geom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      uLightDir: { value: new THREE.Vector3(-0.42, 0.78, 0.46).normalize() },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aFacet;
+      attribute float aPhase;
+      attribute float aSize;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      uniform vec3 uLightDir;
+      varying float vGlint;
+
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vec3 viewDir = normalize(cameraPosition - worldPos.xyz);
+        vec3 facet = normalize(mat3(modelMatrix) * aFacet);
+        vec3 halfVec = normalize(viewDir + uLightDir);
+        float spec = pow(max(dot(facet, halfVec), 0.0), 30.0);
+        float shimmer = 0.52 + 0.48 * sin(uTime * 1.9 + aPhase + viewDir.x * 9.0);
+        vGlint = clamp(spec * 1.65 * shimmer, 0.0, 1.0);
+
+        vec4 mv = viewMatrix * worldPos;
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * uPixelRatio * (13.0 / max(1.0, -mv.z)) * (0.4 + vGlint * 1.15);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vGlint;
+      void main() {
+        if (vGlint < 0.06) discard;
+        vec2 p = abs(gl_PointCoord - 0.5) * 2.0;
+        float core = 1.0 - length(p);
+        float star = max(0.0, 1.0 - (p.x * 2.4 + p.y * 0.55)) + max(0.0, 1.0 - (p.y * 2.4 + p.x * 0.55));
+        float shape = clamp(max(core * 1.1, star * 0.55), 0.0, 1.0);
+        float alpha = pow(shape, 1.8) * vGlint * 0.85;
+        vec3 tint = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.96, 0.86), vGlint * 0.45);
+        gl_FragColor = vec4(tint * alpha, alpha);
+      }
+    `,
+  })
+
+  return new THREE.Points(geom, mat)
+}
+
+interface BurstFlake {
+  age: number
+  life: number
+  pos: THREE.Vector3
+  vel: THREE.Vector3
+}
+
+const BURST_COUNT = 64
+
+export interface BuiltSnow {
+  moundGroup: THREE.Group
+  airGroup: THREE.Group
+  triggerCanopyShake: () => void
+  update: (dt: number, elapsed: number, paused: boolean, reducedMotion: boolean) => void
+  dispose: () => void
+}
+
+export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
+  const disposables: Array<{ dispose: () => void }> = []
+  const track = <T extends { dispose: () => void }>(item: T): T => {
+    disposables.push(item)
+    return item
+  }
+
+  const moundGroup = new THREE.Group()
+  const airGroup = new THREE.Group()
+
+  const moundGeom = track(createSnowMoundGeometry())
+  const moundMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#dce6ef',
+      bumpMap: options.snowBump,
+      bumpScale: 0.016,
+      roughness: 0.85,
+      metalness: 0.01,
+    }),
+  )
+  const moundMesh = new THREE.Mesh(moundGeom, moundMat)
+  moundMesh.receiveShadow = true
+  moundGroup.add(moundMesh)
+
+  const sparkles = createSnowSparkles(520)
+  track(sparkles.geometry)
+  track(sparkles.material as THREE.Material)
+  moundGroup.add(sparkles)
+
+  // Three-dimensional drifting ambient snowfall with subtle near-camera bokeh softness.
+  const flakeCount = 260
+  const flakePos = new Float32Array(flakeCount * 3)
+  const flakeParams = new Float32Array(flakeCount * 3) // speed, phase, size
+  const flakeAlpha = new Float32Array(flakeCount)
+
+  let seed = 2026
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 0xffffffff
+  }
+
+  const wrapWidth = 14
+  const wrapMinY = -2.2
+  const wrapMaxY = 7.4
+  const wrapHeight = wrapMaxY - wrapMinY
+
+  for (let i = 0; i < flakeCount; i++) {
+    const depth = -4.6 + rand() * 8.6
+    const nearFactor = THREE.MathUtils.clamp((depth + 4.6) / 8.6, 0, 1)
+    flakePos[i * 3] = (rand() - 0.5) * wrapWidth
+    flakePos[i * 3 + 1] = wrapMinY + rand() * wrapHeight
+    flakePos[i * 3 + 2] = depth
+
+    flakeParams[i * 3] = 0.24 + nearFactor * 0.34 + rand() * 0.14
+    flakeParams[i * 3 + 1] = rand() * Math.PI * 2
+    flakeParams[i * 3 + 2] = 1.6 + nearFactor * 3.4 + rand() * 1.1
+    flakeAlpha[i] = 0.16 + nearFactor * 0.34
+  }
+
+  const airGeom = track(new THREE.BufferGeometry())
+  airGeom.setAttribute('position', new THREE.BufferAttribute(flakePos, 3))
+  airGeom.setAttribute('aSize', new THREE.BufferAttribute(flakeParams.filter((_, i) => i % 3 === 2), 1))
+  airGeom.setAttribute('aAlpha', new THREE.BufferAttribute(flakeAlpha, 1))
+
+  const airMat = track(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aSize;
+        attribute float aAlpha;
+        uniform float uPixelRatio;
+        varying float vAlpha;
+        varying float vSoft;
+
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(1.6, -mv.z);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = aSize * uPixelRatio * (10.5 / dist);
+          vAlpha = aAlpha * smoothstep(1.8, 3.6, dist) * smoothstep(18.0, 9.0, dist);
+          vSoft = clamp((6.8 - dist) / 4.2, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAlpha;
+        varying float vSoft;
+
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          if (d > 1.0) discard;
+          float inner = mix(0.28, 0.0, vSoft);
+          float alpha = smoothstep(1.0, inner, d) * vAlpha;
+          gl_FragColor = vec4(0.92, 0.95, 0.99, alpha);
+        }
+      `,
+    }),
+  )
+  const airPoints = new THREE.Points(airGeom, airMat)
+  airPoints.frustumCulled = false
+  airGroup.add(airPoints)
+
+  // Powder burst released from tree tiers whenever the wooden trunk is tapped.
+  const burstPos = new Float32Array(BURST_COUNT * 3)
+  const burstSize = new Float32Array(BURST_COUNT)
+  const burstGeom = track(new THREE.BufferGeometry())
+  burstGeom.setAttribute('position', new THREE.BufferAttribute(burstPos, 3))
+  burstGeom.setAttribute('aSize', new THREE.BufferAttribute(burstSize, 1))
+  const burstMat = track(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aSize;
+        uniform float uPixelRatio;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = aSize * uPixelRatio * (14.0 / max(1.2, -mv.z));
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          if (d > 1.0) discard;
+          float a = smoothstep(1.0, 0.15, d) * 0.78;
+          gl_FragColor = vec4(0.94, 0.97, 1.0, a);
+        }
+      `,
+    }),
+  )
+  const burstPoints = new THREE.Points(burstGeom, burstMat)
+  burstPoints.frustumCulled = false
+  moundGroup.add(burstPoints)
+
+  const burstFlakes: BurstFlake[] = Array.from({ length: BURST_COUNT }, () => ({
+    age: 10,
+    life: 1,
+    pos: new THREE.Vector3(),
+    vel: new THREE.Vector3(),
+  }))
+  let burstCursor = 0
+  let snowClock = 0
+
+  return {
+    moundGroup,
+    airGroup,
+    triggerCanopyShake() {
+      for (let i = 0; i < 24; i++) {
+        const flake = burstFlakes[burstCursor]!
+        burstCursor = (burstCursor + 1) % BURST_COUNT
+        const contour = TIER_CONTOURS[1 + Math.floor(Math.random() * (TIER_CONTOURS.length - 1))]!
+        const angle = (Math.random() - 0.5) * Math.PI * 1.4
+        const radius = contour.outerRadius * (0.72 + Math.random() * 0.28)
+        flake.age = 0
+        flake.life = 1.15 + Math.random() * 0.75
+        flake.pos.set(
+          Math.sin(angle) * radius,
+          THREE.MathUtils.clamp(contour.centerY + contour.halfH * 0.72, CANOPY_BOTTOM_Y, CANOPY_TOP_Y),
+          Math.cos(angle) * radius,
+        )
+        flake.vel.set(
+          Math.sin(angle) * (0.18 + Math.random() * 0.24),
+          0.12 - Math.random() * 0.18,
+          Math.cos(angle) * (0.12 + Math.random() * 0.18),
+        )
+      }
+    },
+    update(dt, elapsed, paused, reducedMotion) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const sparkleUniforms = (sparkles.material as THREE.ShaderMaterial).uniforms
+      sparkleUniforms.uPixelRatio!.value = dpr
+      sparkleUniforms.uTime!.value = reducedMotion ? 0 : elapsed
+      airMat.uniforms.uPixelRatio!.value = dpr
+      burstMat.uniforms.uPixelRatio!.value = dpr
+
+      if (!paused && !reducedMotion) {
+        snowClock += dt
+        const posAttr = airGeom.attributes.position as THREE.BufferAttribute
+        const arr = posAttr.array as Float32Array
+        const halfW = wrapWidth * 0.5
+        for (let i = 0; i < flakeCount; i++) {
+          const speed = flakeParams[i * 3]!
+          const phase = flakeParams[i * 3 + 1]!
+          let x = arr[i * 3]! + (Math.sin(snowClock * 0.62 + phase) * 0.16 + 0.045) * dt
+          let y = arr[i * 3 + 1]! - speed * dt
+          if (y < wrapMinY) {
+            y += wrapHeight
+            x = ((x + halfW + Math.sin(phase) * 1.7) % wrapWidth + wrapWidth) % wrapWidth - halfW
+          }
+          if (x > halfW) x -= wrapWidth
+          else if (x < -halfW) x += wrapWidth
+          arr[i * 3] = x
+          arr[i * 3 + 1] = y
+        }
+        posAttr.needsUpdate = true
+      }
+
+      let anyBurst = false
+      for (let i = 0; i < BURST_COUNT; i++) {
+        const flake = burstFlakes[i]!
+        if (flake.age >= flake.life || reducedMotion) {
+          burstSize[i] = 0
+          continue
+        }
+        anyBurst = true
+        flake.age += dt
+        flake.vel.y -= 1.05 * dt
+        flake.vel.x *= Math.exp(-dt * 1.8)
+        flake.vel.z *= Math.exp(-dt * 1.8)
+        flake.pos.addScaledVector(flake.vel, dt)
+        const floorY = sampleSnowHeight(flake.pos.x, flake.pos.z) + 0.015
+        if (flake.pos.y < floorY) {
+          flake.pos.y = floorY
+          flake.vel.set(0, 0, 0)
+        }
+        const fade = 1 - Math.pow(flake.age / flake.life, 2)
+        burstPos[i * 3] = flake.pos.x
+        burstPos[i * 3 + 1] = flake.pos.y
+        burstPos[i * 3 + 2] = flake.pos.z
+        burstSize[i] = (1.6 + (i % 3) * 0.45) * fade
+      }
+      if (anyBurst || burstGeom.attributes.aSize!.version === 0) {
+        burstGeom.attributes.position!.needsUpdate = true
+        burstGeom.attributes.aSize!.needsUpdate = true
+      }
+    },
+    dispose() {
+      for (const item of disposables) {
+        item.dispose()
+      }
+    },
+  }
+}
