@@ -322,12 +322,14 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
     vel: new THREE.Vector3(),
   }))
   let burstCursor = 0
+  let burstDirty = true
   let snowClock = 0
 
   return {
     moundGroup,
     airGroup,
     triggerCanopyShake() {
+      burstDirty = true
       for (let i = 0; i < 24; i++) {
         const flake = burstFlakes[burstCursor]!
         burstCursor = (burstCursor + 1) % BURST_COUNT
@@ -382,7 +384,10 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
       for (let i = 0; i < BURST_COUNT; i++) {
         const flake = burstFlakes[i]!
         if (flake.age >= flake.life || reducedMotion) {
-          burstSize[i] = 0
+          if (burstSize[i] !== 0) {
+            burstSize[i] = 0
+            burstDirty = true
+          }
           continue
         }
         anyBurst = true
@@ -402,7 +407,8 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
         burstPos[i * 3 + 2] = flake.pos.z
         burstSize[i] = (1.6 + (i % 3) * 0.45) * fade
       }
-      if (anyBurst || burstGeom.attributes.aSize!.version === 0) {
+      if (anyBurst || burstDirty) {
+        burstDirty = anyBurst
         burstGeom.attributes.position!.needsUpdate = true
         burstGeom.attributes.aSize!.needsUpdate = true
       }

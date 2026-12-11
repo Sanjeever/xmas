@@ -445,6 +445,7 @@ export function buildBulbs(options: {
     color: new THREE.Color('#fff2cc'),
   }))
   let moteCursor = 0
+  let motesDirty = true
   let pulseCursor = 0
   let lastTriggeredBulb = -1
   let lastTriggeredAt = -10
@@ -456,6 +457,7 @@ export function buildBulbs(options: {
 
   function spawnMotes(origin: THREE.Vector3, tint: THREE.Color) {
     const count = 5
+    motesDirty = true
     for (let i = 0; i < count; i++) {
       const mote = motes[moteCursor]!
       moteCursor = (moteCursor + 1) % MAX_MOTES
@@ -616,7 +618,10 @@ export function buildBulbs(options: {
       for (let i = 0; i < MAX_MOTES; i++) {
         const mote = motes[i]!
         if (mote.age >= mote.life || reducedMotion) {
-          moteSizes[i] = 0
+          if (moteSizes[i] !== 0) {
+            moteSizes[i] = 0
+            motesDirty = true
+          }
           continue
         }
         anyMote = true
@@ -634,7 +639,8 @@ export function buildBulbs(options: {
         moteColors[i * 3 + 2] = mote.color.b * alpha
         moteSizes[i] = (0.9 + (i % 3) * 0.45) * alpha
       }
-      if (anyMote || moteGeom.attributes.aSize!.version === 0) {
+      if (anyMote || motesDirty) {
+        motesDirty = anyMote
         moteGeom.attributes.position!.needsUpdate = true
         moteGeom.attributes.color!.needsUpdate = true
         moteGeom.attributes.aSize!.needsUpdate = true
