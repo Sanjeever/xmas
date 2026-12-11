@@ -10,6 +10,7 @@ export interface MelodyPlayer {
   start: (notes: readonly MelodyNote[], leadInMs?: number) => void
   pause: () => void
   resume: () => void
+  seek: (positionMs: number, notes?: readonly MelodyNote[]) => number
   stop: () => void
 }
 
@@ -25,6 +26,7 @@ export function createMelodyPlayer(callbacks: PlaybackCallbacks): MelodyPlayer {
   let nextNote = 0
   let startAt = 0
   let pausedAt: number | null = null
+  let active = false
 
   function clearScheduled() {
     for (const id of timers) {
@@ -37,11 +39,31 @@ export function createMelodyPlayer(callbacks: PlaybackCallbacks): MelodyPlayer {
     }
   }
 
+  function loadScore(notes: readonly MelodyNote[]) {
+    score = notes
+    const timeline = getNoteOffsets(notes)
+    offsetsMs = timeline.offsetsMs
+    totalMs = timeline.totalMs
+  }
+
+  function findNextIndex(positionMs: number): number {
+    for (let i = 0; i < offsetsMs.length; i++) {
+      if (offsetsMs[i]! >= positionMs - 1) {
+        return i
+      }
+    }
+    return offsetsMs.length
+  }
+
   function stop() {
     runId += 1
     clearScheduled()
     score = []
+    offsetsMs = []
+    totalMs = 0
+    nextNote = 0
     pausedAt = null
+    active = false
   }
 
   function start(notes: readonly MelodyNote[], leadInMs = 0) {
@@ -51,11 +73,9 @@ export function createMelodyPlayer(callbacks: PlaybackCallbacks): MelodyPlayer {
       return
     }
 
-    score = notes
-    const timeline = getNoteOffsets(notes)
-    offsetsMs = timeline.offsetsMs
-    totalMs = timeline.totalMs
+    loadScore(notes)
     nextNote = 0
+    active = true
     callbacks.onProgress(0, totalMs)
     schedule(-leadInMs)
   }
@@ -105,18 +125,42 @@ export function createMelodyPlayer(callbacks: PlaybackCallbacks): MelodyPlayer {
   }
 
   function pause() {
-    if (!score.length || pausedAt !== null) return
-    pausedAt = performance.now() - startAt
+    if (!active || !score.length || pausedAt !== null) return
+    pausedAt = Math.min(Math.max(0, performance.now() - startAt), totalMs)
+    active = false
     runId++
     clearScheduled()
-    callbacks.onProgress(Math.max(0, Math.min(pausedAt, totalMs)), totalMs)
+    callbacks.onProgress(pausedAt, totalMs)
   }
 
   function resume() {
-    if (pausedAt === null) return
-    schedule(pausedAt)
+    if (!score.length || pausedAt === null) return
+    const target = pausedAt
     pausedAt = null
+    active = true
+    schedule(target)
   }
 
-  return { start, pause, resume, stop }
+  function seek(positionMs: number, notes?: readonly MelodyNote[]): number {
+    if (notes && notes !== score) {
+      loadScore(notes)
+    }
+    if (score.length === 0) {
+      return -1
+    }
+    const clamped = Math.min(Math.max(0, positionMs), totalMs)
+    nextNote = findNextIndex(clamped)
+    runId++
+    clearScheduled()
+    callbacks.onProgress(clamped, totalMs)
+    if (active) {
+      pausedAt = null
+      schedule(clamped)
+    } else {
+      pausedAt = clamped
+    }
+    return nextNote - 1
+  }
+
+  return { start, pause, resume, seek, stop }
 }
