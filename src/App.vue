@@ -5,6 +5,8 @@ import { createMelodyPlayer } from '@/audio/playback.ts'
 import MelodyTrace from '@/components/MelodyTrace.vue'
 import MusicTree, { type StarState } from '@/components/MusicTree.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
+import SongPicker from '@/components/SongPicker.vue'
+import type { Song } from '@/data/songs.ts'
 import SnowfallLayer from '@/components/SnowfallLayer.vue'
 import SnowmanEasterEgg from '@/components/SnowmanEasterEgg.vue'
 import {
@@ -39,6 +41,10 @@ const shareOpen = ref(false)
 const recordedNotes = ref<MelodyNote[]>([])
 const draftMessage = ref('')
 let lastRecordedAt: number | null = null
+let draftSuspendedAt: number | null = null
+const selectedSong = ref<Song | null>(null)
+const songMessage = ref('')
+const pickerOpen = ref(false)
 
 const giftNotes = ref<MelodyNote[]>([])
 const giftMessage = ref('')
@@ -67,16 +73,26 @@ const trunkNudge = ref(0)
 let trunkTaps = 0
 let recentNotes: number[] = []
 
-const activeNotes = computed(() => (mode.value === 'gift' ? giftNotes.value : recordedNotes.value))
+const activeNotes = computed(() => {
+  if (mode.value === 'gift') return giftNotes.value
+  return selectedSong.value?.notes ?? recordedNotes.value
+})
+const shareMessage = computed({
+  get: () => selectedSong.value ? songMessage.value : draftMessage.value,
+  set: (message: string) => {
+    if (selectedSong.value) songMessage.value = message
+    else draftMessage.value = message
+  },
+})
 const activeDurationMs = computed(() => getNoteOffsets(activeNotes.value).totalMs)
 
 const shareUrl = computed(() => {
-  if (recordedNotes.value.length === 0) {
+  if (mode.value !== 'compose' || activeNotes.value.length === 0) {
     return ''
   }
   return buildGiftUrl(window.location.href, {
-    notes: recordedNotes.value,
-    message: draftMessage.value,
+    notes: activeNotes.value,
+    message: shareMessage.value,
   })
 })
 
@@ -87,7 +103,7 @@ const starState = computed<StarState>(() => {
   if (mode.value === 'gift') {
     return hasOpenedGift.value ? 'ready' : 'inviting'
   }
-  if (mode.value === 'compose' && recordedNotes.value.length > 0) {
+  if (mode.value === 'compose' && activeNotes.value.length > 0) {
     return 'ready'
   }
   return 'idle'
@@ -101,6 +117,7 @@ const starLabel = computed(() => {
   if (mode.value === 'gift') {
     return hasOpenedGift.value ? '再听一遍旋律' : '点亮树顶的星，听听这段旋律'
   }
+  if (selectedSong.value) return `播放${selectedSong.value.title}`
   if (mode.value === 'compose' && recordedNotes.value.length > 0) {
     return '回放刚才弹过的旋律'
   }
@@ -247,7 +264,7 @@ async function handlePlayBulb(index: number) {
   }
 
   if (mode.value === 'compose') {
-    stopPlayback()
+    returnToDraft()
     if (recordedNotes.value.length < MAX_NOTES) {
       const now = performance.now()
       const dtMs =
@@ -286,7 +303,7 @@ async function handlePressStar() {
     await startPlayback(true, GIFT_LEAD_IN_MS)
     return
   }
-  if (mode.value === 'compose' && recordedNotes.value.length > 0) {
+  if (mode.value === 'compose' && activeNotes.value.length > 0) {
     await startPlayback(false, COMPOSE_LEAD_IN_MS)
     return
   }
@@ -297,6 +314,35 @@ async function handlePressStar() {
   } catch {
     reportAudioFailure()
   }
+}
+
+function updateDraftClock() {
+  const now = performance.now()
+  if (selectedSong.value || pickerOpen.value) {
+    draftSuspendedAt ??= now
+  } else if (draftSuspendedAt !== null) {
+    if (lastRecordedAt !== null) lastRecordedAt += now - draftSuspendedAt
+    draftSuspendedAt = null
+  }
+}
+
+function setPickerOpen(open: boolean) {
+  pickerOpen.value = open
+  updateDraftClock()
+}
+
+function selectSong(song: Song) {
+  if (selectedSong.value?.title !== song.title) songMessage.value = ''
+  selectedSong.value = song
+  updateDraftClock()
+  void startPlayback(false, COMPOSE_LEAD_IN_MS)
+}
+
+function returnToDraft() {
+  stopPlayback()
+  selectedSong.value = null
+  songMessage.value = ''
+  updateDraftClock()
 }
 
 function undoLastNote() {
@@ -333,7 +379,8 @@ function switchToCompose() {
 }
 
 function syncFromHash() {
-  stopPlayback()
+  pickerOpen.value = false
+  returnToDraft()
   shareOpen.value = false
   snowmanVisible.value = false
   snowmanNotice.value = ''
@@ -362,7 +409,7 @@ function syncFromHash() {
 }
 
 function openShareDialog() {
-  if (recordedNotes.value.length === 0) {
+  if (activeNotes.value.length === 0) {
     return
   }
   stopPlayback()
@@ -370,7 +417,7 @@ function openShareDialog() {
 }
 
 function handleKeyDown(event: KeyboardEvent) {
-  if (shareOpen.value || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+  if (shareOpen.value || pickerOpen.value || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
     return
   }
   const target = event.target
@@ -507,10 +554,11 @@ onUnmounted(() => {
         </template>
 
         <template v-else>
-          <p v-if="recordedNotes.length === 0" class="whisper">轻点树上的灯，弹一小段旋律</p>
+          <p v-if="activeNotes.length === 0" class="whisper">轻点树灯，弹一段旋律寄给朋友</p>
           <template v-else>
+            <p v-if="selectedSong" class="song-name">{{ selectedSong.title }}</p>
             <MelodyTrace
-              :notes="recordedNotes"
+              :notes="activeNotes"
               :elapsed-ms="playbackElapsedMs"
               :playing="isPlaying || isPaused"
               :active-index="activePlaybackIndex"
@@ -519,13 +567,17 @@ onUnmounted(() => {
               <button type="button" class="action-button" @click="handlePressStar">
                 {{ transportLabel }}
               </button>
-              <button type="button" class="action-button" @click="undoLastNote">撤回</button>
-              <button type="button" class="action-button" @click="clearRecording">清空</button>
+              <template v-if="!selectedSong">
+                <button type="button" class="action-button" @click="undoLastNote">撤回</button>
+                <button type="button" class="action-button" @click="clearRecording">清空</button>
+              </template>
+              <button v-else type="button" class="action-button" @click="returnToDraft">返回弹奏</button>
               <button type="button" class="action-button is-primary" @click="openShareDialog">
                 寄给朋友
               </button>
             </div>
           </template>
+          <SongPicker :selected="selectedSong" @select="selectSong" @open-change="setPickerOpen" />
         </template>
 
         <p v-if="audioError" class="error-note" role="alert">{{ audioError }}</p>
@@ -548,11 +600,10 @@ onUnmounted(() => {
     <ShareDialog
       :open="shareOpen"
       :share-url="shareUrl"
-      :message="draftMessage"
-      :note-count="recordedNotes.length"
+      v-model:message="shareMessage"
+      :note-count="activeNotes.length"
       :total-ms="activeDurationMs"
       @close="shareOpen = false"
-      @update:message="draftMessage = $event"
     />
   </div>
 </template>
@@ -694,6 +745,11 @@ onUnmounted(() => {
   font-size: 0.975rem;
   color: var(--ink-muted);
   text-align: center;
+}
+
+.song-name {
+  font: 500 1.1rem var(--font-display);
+  color: var(--brass-bright);
 }
 
 .controls {
