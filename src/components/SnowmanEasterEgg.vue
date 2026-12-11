@@ -36,18 +36,18 @@ const emit = defineEmits<{
 <style scoped>
 /* Adapted from the repository's 2022 Snowman.vue (66e4402), originally https://codepen.io/pokecoder/pen/abLLwQM */
 .snowman-egg {
-  --u: 2.35px;
+  --u: 2.25px;
 
   position: absolute;
-  inset-inline-start: calc(50% + 44px);
+  inset-inline-start: calc(50% + 50px);
   inset-block-end: -14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   padding: 6px;
   border-radius: 14px;
-  z-index: 14;
+  z-index: 22;
   transform-origin: 50% 90%;
 }
 
@@ -76,6 +76,7 @@ const emit = defineEmits<{
   inline-size: calc(25 * var(--u));
   border-radius: 48% 52% 51% 49% / 53% 53% 47% 47%;
   top: calc(11 * var(--u));
+  filter: drop-shadow(0 6px 12px var(--trunk-shadow));
 }
 
 .snowman::after {
@@ -304,9 +305,9 @@ const emit = defineEmits<{
 
 @media (max-width: 440px) {
   .snowman-egg {
-    --u: 1.9px;
-    inset-inline-start: calc(50% + 36px);
-    inset-block-end: -10px;
+    --u: 1.85px;
+    inset-inline-start: calc(50% + 38px);
+    inset-block-end: -12px;
   }
 }
 

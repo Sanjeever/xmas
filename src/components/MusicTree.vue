@@ -172,9 +172,11 @@ function onBulbClick(event: MouseEvent, index: number) {
       <div v-else class="trunk" aria-hidden="true">
         <span class="trunk-body" />
       </div>
+      <span class="ground-mound" aria-hidden="true" />
       <span class="trunk-cast" aria-hidden="true" />
-      <slot name="beside-trunk" />
     </div>
+
+    <slot name="beside-trunk" />
   </div>
 </template>
 
@@ -193,10 +195,9 @@ function onBulbClick(event: MouseEvent, index: number) {
 
 .ambient-halo {
   position: absolute;
-  inset: -12% -26% 2%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 42%, var(--sky-halo), transparent 68%);
-  opacity: 0.48;
+  inset: -42% -78% -26%;
+  background: radial-gradient(closest-side circle at 50% 48%, var(--sky-halo) 0%, transparent 100%);
+  opacity: 0.62;
   transform: scale(0.96);
   transition:
     opacity 0.65s ease-out,
@@ -206,17 +207,17 @@ function onBulbClick(event: MouseEvent, index: number) {
 }
 
 .ambient-halo.is-inviting {
-  opacity: 0.72;
+  opacity: 0.82;
   transform: scale(1);
 }
 
 .ambient-halo.is-active {
-  opacity: 0.84;
+  opacity: 0.92;
   transform: scale(1.03);
 }
 
 .ambient-halo.is-playing {
-  background: radial-gradient(circle at 50% 38%, var(--sky-halo-lit), transparent 70%);
+  background: radial-gradient(closest-side circle at 50% 45%, var(--sky-halo-lit) 0%, transparent 100%);
   opacity: 1;
   transform: scale(1.08);
 }
@@ -432,6 +433,7 @@ function onBulbClick(event: MouseEvent, index: number) {
   --c-glow: var(--bulb-gold-glow);
   --c-wash: var(--bulb-gold-wash);
   --c-label: var(--ink-on-bulb);
+  --c-label-shadow: 0 1px 2px var(--ink-on-bulb-shadow);
 
   position: absolute;
   display: grid;
@@ -451,6 +453,7 @@ function onBulbClick(event: MouseEvent, index: number) {
   --c-glow: var(--bulb-gold-glow);
   --c-wash: var(--bulb-gold-wash);
   --c-label: var(--ink-on-gold);
+  --c-label-shadow: none;
 }
 
 .tone-blue {
@@ -521,7 +524,7 @@ function onBulbClick(event: MouseEvent, index: number) {
   inline-size: 68%;
   block-size: 68%;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, var(--c-core) 0%, var(--c-main) 34%, var(--c-deep) 100%);
+  background: radial-gradient(circle at 28% 24%, var(--c-core) 0%, var(--c-main) 32%, var(--c-deep) 100%);
   box-shadow:
     0 5px 12px var(--bulb-shade),
     0 0 10px var(--c-wash);
@@ -536,11 +539,11 @@ function onBulbClick(event: MouseEvent, index: number) {
 .bulb-orb::before {
   content: '';
   position: absolute;
-  inline-size: 28%;
-  block-size: 18%;
+  inline-size: 21%;
+  block-size: 13%;
   border-radius: 50%;
   background: var(--bulb-specular);
-  transform: translate(-52%, -115%) rotate(-28deg);
+  transform: translate(-80%, -175%) rotate(-30deg);
   pointer-events: none;
 }
 
@@ -562,7 +565,8 @@ function onBulbClick(event: MouseEvent, index: number) {
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--c-label);
-  opacity: 0.62;
+  text-shadow: var(--c-label-shadow);
+  opacity: 0.68;
   transition: opacity 0.25s ease;
   z-index: 3;
 }
@@ -642,22 +646,10 @@ function onBulbClick(event: MouseEvent, index: number) {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  border-radius: 0 0 20px 20px;
+  border-radius: 0 0 18px 18px;
   background: linear-gradient(90deg, var(--trunk-lo) 0%, var(--trunk-main) 38%, var(--trunk-hi) 68%, var(--trunk-lo) 100%);
-  box-shadow: 0 12px 22px var(--trunk-shadow);
+  box-shadow: 0 10px 18px var(--trunk-shadow);
   transform-origin: 50% 0%;
-}
-
-.trunk-body::after {
-  content: '';
-  position: absolute;
-  inset-inline-end: 10%;
-  inset-block-end: 0;
-  inline-size: 46%;
-  block-size: 11%;
-  border-radius: 999px 999px 12px 4px;
-  background: var(--trunk-snow);
-  opacity: 0.82;
 }
 
 .trunk-body.is-nudged {
@@ -666,15 +658,26 @@ function onBulbClick(event: MouseEvent, index: number) {
   }
 }
 
+.ground-mound {
+  position: absolute;
+  inset-block-end: -14%;
+  inline-size: 76%;
+  block-size: 32%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 45%, var(--snow-mound) 0%, var(--snow-mound-edge) 58%, transparent 76%);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .trunk-cast {
   position: absolute;
-  inset-block-end: -9%;
-  inline-size: 46%;
-  block-size: 24%;
+  inset-block-end: -7%;
+  inline-size: 28%;
+  block-size: 16%;
   border-radius: 50%;
   background: radial-gradient(ellipse, var(--snow-trunk-cast) 0%, transparent 72%);
   pointer-events: none;
-  z-index: 1;
+  z-index: 2;
 }
 
 @keyframes chime-ring {

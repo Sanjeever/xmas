@@ -93,7 +93,7 @@ const starLabel = computed(() => {
   if (mode.value === 'gift') {
     return hasOpenedGift.value ? '再听一遍旋律' : '点亮树顶的星，听听这段旋律'
   }
-  if (recordedNotes.value.length > 0) {
+  if (mode.value === 'compose' && recordedNotes.value.length > 0) {
     return '回放刚才弹过的旋律'
   }
   return '拨响树顶的星'
@@ -317,6 +317,10 @@ function switchToCompose() {
 function syncFromHash() {
   stopPlayback()
   shareOpen.value = false
+  snowmanVisible.value = false
+  snowmanNotice.value = ''
+  trunkTaps = 0
+  recentNotes = []
   const token = readMelodyTokenFromHash(window.location.hash)
   if (token === null) {
     mode.value = 'compose'
@@ -351,8 +355,8 @@ function handleKeyDown(event: KeyboardEvent) {
   if (shareOpen.value || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
     return
   }
-  const target = event.target as HTMLElement | null
-  if (target && (target.isContentEditable || target.matches('input, textarea, select'))) {
+  const target = event.target
+  if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) {
     return
   }
   const index = KEY_TO_BULB_INDEX.get(event.key.toLowerCase())

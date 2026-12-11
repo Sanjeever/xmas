@@ -22,15 +22,18 @@
   --snow-mid: #b3c5d4;
   --snow-low: #94abc0;
   --snow-rim: rgba(255, 255, 255, 0.46);
-  --snow-trunk-cast: rgba(16, 33, 46, 0.34);
+  --snow-mound: rgba(214, 226, 235, 0.16);
+  --snow-mound-edge: rgba(214, 226, 235, 0.04);
+  --snow-trunk-cast: rgba(7, 16, 24, 0.56);
 
   /* Ink */
   --ink-primary: #f3ecdd;
   --ink-muted: #c2ced8;
   --ink-subtle: #90a2b2;
   --ink-on-brass: #1c1608;
-  --ink-on-bulb: rgba(255, 250, 240, 0.82);
-  --ink-on-gold: rgba(38, 28, 6, 0.72);
+  --ink-on-bulb: rgba(255, 252, 245, 0.9);
+  --ink-on-bulb-shadow: rgba(6, 15, 22, 0.58);
+  --ink-on-gold: rgba(42, 30, 5, 0.8);
 
   /* Brass accents & chrome */
   --brass: #e8c664;
@@ -72,7 +75,6 @@
   --trunk-main: #9e6328;
   --trunk-hi: #b6783a;
   --trunk-lo: #6b4016;
-  --trunk-snow: rgba(224, 235, 243, 0.88);
   --trunk-shadow: rgba(7, 20, 17, 0.5);
   --garland-wire: rgba(239, 214, 152, 0.24);
 
