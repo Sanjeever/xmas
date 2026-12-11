@@ -8,6 +8,7 @@ export const MAX_MESSAGE_BYTES = 192
 export const HASH_PARAM = 'm'
 
 const FLAG_HAS_MESSAGE = 0x01
+const FLAG_HAS_ACCOMPANIMENT = 0x02
 const NOTE_COUNT = 8
 const MAX_GIFT_NOTES = 255
 const SHORT_TICK_MAX = 15
@@ -20,6 +21,7 @@ const textDecoder = new TextDecoder('utf-8', { fatal: true })
 export interface MelodyNote {
   note: number
   dtMs: number
+  accompaniment?: true
 }
 
 export interface MelodyGift {
@@ -59,7 +61,8 @@ export function encodeMelody(gift: MelodyGift): string {
   const message = clampMessage(gift.message)
   const messageBytes =
     message.length > 0 ? textEncoder.encode(message) : new Uint8Array(0)
-  const flags = messageBytes.length > 0 ? FLAG_HAS_MESSAGE : 0
+  let flags = messageBytes.length > 0 ? FLAG_HAS_MESSAGE : 0
+  if (notes.some(event => event.accompaniment)) flags |= FLAG_HAS_ACCOMPANIMENT
   const bytes: number[] = [(FORMAT_VERSION << 4) | flags, notes.length]
 
   notes.forEach((event, index) => {
@@ -81,6 +84,14 @@ export function encodeMelody(gift: MelodyGift): string {
       bytes.push(0x80 | (note << 4) | (ticks >> 8), ticks & 0xff)
     }
   })
+
+  if (flags & FLAG_HAS_ACCOMPANIMENT) {
+    const mask = new Uint8Array(Math.ceil(notes.length / 8))
+    notes.forEach((event, index) => {
+      if (event.accompaniment) mask[index >> 3]! |= 1 << (index % 8)
+    })
+    bytes.push(...mask)
+  }
 
   if (messageBytes.length > 0) {
     bytes.push(messageBytes.length)
@@ -114,7 +125,7 @@ export function decodeMelody(token: string): DecodeResult {
   if (version !== FORMAT_VERSION) {
     return { ok: false, reason: 'unsupported-version' }
   }
-  if ((flags & ~FLAG_HAS_MESSAGE) !== 0) {
+  if ((flags & ~(FLAG_HAS_MESSAGE | FLAG_HAS_ACCOMPANIMENT)) !== 0) {
     return { ok: false, reason: 'unknown-flags' }
   }
 
@@ -153,6 +164,19 @@ export function decodeMelody(token: string): DecodeResult {
       return { ok: false, reason: 'delta-out-of-range' }
     }
     notes.push({ note, dtMs: ticks * TICK_MS })
+  }
+
+  if (flags & FLAG_HAS_ACCOMPANIMENT) {
+    const maskLength = Math.ceil(count / 8)
+    if (cursor + maskLength > bytes.length) {
+      return { ok: false, reason: 'truncated-accompaniment' }
+    }
+    notes.forEach((event, index) => {
+      if (bytes[cursor + (index >> 3)]! & (1 << (index % 8))) {
+        event.accompaniment = true
+      }
+    })
+    cursor += maskLength
   }
 
   let message = ''

@@ -58,6 +58,27 @@ describe('melody codec', () => {
     }
   })
 
+  it('keeps simultaneous notes in older links at their original strength', () => {
+    // Version 1, two notes, C5 and E5 struck together.
+    assert.deepEqual(decodeMelody('EAIAIA'), {
+      ok: true,
+      gift: {
+        notes: [
+          { note: 0, dtMs: 0 },
+          { note: 2, dtMs: 0 },
+        ],
+        message: '',
+      },
+    })
+  })
+
+  it('rejects a missing accompaniment mask', () => {
+    assert.deepEqual(decodeMelody('EgIAIA'), {
+      ok: false,
+      reason: 'truncated-accompaniment',
+    })
+  })
+
   it('clamps excessive pause durations and trims oversized messages', () => {
     const token = encodeMelody({
       notes: [

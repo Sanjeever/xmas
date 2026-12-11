@@ -1,7 +1,7 @@
 import { getNoteOffsets, type MelodyNote } from '../melody/codec.ts'
 
 export interface PlaybackCallbacks {
-  onNote: (index: number, note: number) => void
+  onNote: (index: number, event: MelodyNote) => void
   onProgress: (elapsedMs: number, totalMs: number) => void
   onComplete: () => void
 }
@@ -90,7 +90,7 @@ export function createMelodyPlayer(callbacks: PlaybackCallbacks): MelodyPlayer {
           return
         }
         nextNote = index + 1
-        callbacks.onNote(index, score[index]!.note)
+        callbacks.onNote(index, score[index]!)
         if (totalMs === 0) {
           callbacks.onProgress(0, 0)
         }

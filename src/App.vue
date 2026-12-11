@@ -138,13 +138,16 @@ const starLabel = computed(() => {
 })
 
 const player = createMelodyPlayer({
-  onNote(index, note) {
+  onNote(index, { note, accompaniment }) {
     activePlaybackIndex.value = index
     const bulb = BULBS[note]
     if (!bulb) return
-    stageRef.value?.triggerBulb(note, 0.88)
-    checkSnowmanMelody(note)
-    void engine.playBell(bulb.index, bulb.pan, 0.88).catch(reportAudioFailure)
+    const velocity = accompaniment ? 0.32 : 0.88
+    stageRef.value?.triggerBulb(note, velocity)
+    if (!accompaniment) checkSnowmanMelody(note)
+    void engine
+      .playBell(bulb.index, bulb.pan, velocity)
+      .catch(reportAudioFailure)
   },
   onProgress(elapsedMs) {
     playbackElapsedMs.value = elapsedMs
