@@ -1,210 +1,183 @@
 import * as THREE from 'three'
-import { BOUGHS, CANOPY_HEIGHT, type BoughTone } from '@/data/tree.ts'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
+  createBarkTextures,
+  createBrushedBrassTextures,
   createContactShadowTexture,
-  createTurnedWoodTextures,
+  createSpruceBranchTextures,
+  createWalnutWoodTextures,
+  type SurfaceDetailTextures,
 } from './textures.ts'
 
-export const CANOPY_SCALE = 1 / 115
-export const CANOPY_BOTTOM_Y = 0.95
-export const CANOPY_TOP_Y = CANOPY_BOTTOM_Y + CANOPY_HEIGHT * CANOPY_SCALE
-export const TIER_HEIGHT = 50 * CANOPY_SCALE
+export const CANOPY_SCALE = 1 / 112
+export const CANOPY_BOTTOM_Y = 0.84
+export const CANOPY_TOP_Y = 4.46
+export const CANOPY_SPAN_Y = CANOPY_TOP_Y - CANOPY_BOTTOM_Y
 export const PLATTER_TOP_Y = 0
-export const PLATTER_BOTTOM_Y = -0.6
-export const PLATTER_SNOW_RADIUS = 2.27
-export const TRUNK_PIVOT_Y = 0.19
-export const STAR_CENTER_Y = CANOPY_TOP_Y + 0.35
+export const PLATTER_BOTTOM_Y = -0.62
+export const PLATTER_SNOW_RADIUS = 2.28
+export const TRUNK_PIVOT_Y = 0.14
+export const STAR_CENTER_Y = CANOPY_TOP_Y + 0.34
 
 export type StarState = 'idle' | 'ready' | 'inviting' | 'playing'
 
-export interface TierContour {
-  tier: number
-  centerY: number
-  halfH: number
-  outerRadius: number
+export interface CanopyBand {
+  y: number
+  radius: number
 }
 
-const BOUGH_PALETTE: Record<
-  BoughTone,
-  { base: string; grain: string; highlight: string; seed: number }
-> = {
-  'bough-1': {
-    base: '#214e46',
-    grain: '#173a34',
-    highlight: '#2e675d',
-    seed: 101,
-  },
-  'bough-2': {
-    base: '#286056',
-    grain: '#1c473f',
-    highlight: '#377b6f',
-    seed: 202,
-  },
-  'bough-3': {
-    base: '#246b42',
-    grain: '#184e2f',
-    highlight: '#338455',
-    seed: 303,
-  },
-  'bough-4': {
-    base: '#34764f',
-    grain: '#245739',
-    highlight: '#458f63',
-    seed: 404,
-  },
-}
-
-export const TIER_CONTOURS: readonly TierContour[] = BOUGHS.map(
-  (bough, index) => {
-    const outerRadius =
-      bough.tier === 1 ? 0.225 : bough.width * CANOPY_SCALE * 0.5
-    return {
-      tier: bough.tier,
-      centerY: CANOPY_TOP_Y - (index + 0.5) * TIER_HEIGHT,
-      halfH: TIER_HEIGHT * 0.52,
-      outerRadius,
-    }
+export const CANOPY_BANDS: readonly CanopyBand[] = Array.from(
+  { length: 9 },
+  (_, index) => {
+    const t = (index + 0.5) / 9
+    const y = CANOPY_TOP_Y - t * CANOPY_SPAN_Y
+    return { y, radius: sampleCanopyRadiusAt(y, 0) }
   }
 )
 
-/**
- * Returns the maximum radial extent of the turned-wood canopy around a vertical coordinate.
- */
-export function sampleCanopyRadiusAt(y: number, margin = 0.085): number {
-  let maxR = 0.16
-  for (const contour of TIER_CONTOURS) {
-    const dy = Math.abs(y - contour.centerY)
-    if (dy <= contour.halfH + margin) {
-      const clamped = Math.min(
-        Math.max(dy - margin * 0.45, 0) / contour.halfH,
-        1
-      )
-      const capFactor = Math.sqrt(Math.max(0, 1 - clamped * clamped * 0.72))
-      const r = contour.outerRadius * (0.42 + 0.58 * capFactor)
-      if (r > maxR) {
-        maxR = r
-      }
-    }
+function createRng(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 0x100000000
   }
-  return maxR
 }
 
-function createTierGeometry(
-  contour: TierContour,
-  upperRadius: number
-): THREE.LatheGeometry {
-  const { outerRadius, halfH, tier } = contour
-  const points: THREE.Vector2[] = []
-
-  if (tier === 1) {
-    // Softly domed finial crown flowing into the brass star collar instead of a bare sphere.
-    const steps = 18
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps
-      const angle = -Math.PI * 0.44 + t * Math.PI * 0.92
-      const y = Math.sin(angle) * halfH * 1.06
-      const bulge = t > 0.55 ? 1 - Math.pow((t - 0.55) / 0.45, 1.8) * 0.44 : 1
-      const r = Math.max(0.058, Math.cos(angle) * outerRadius * bulge)
-      points.push(new THREE.Vector2(r, y))
-    }
-    points.push(new THREE.Vector2(0.056, halfH * 1.04))
-    const geom = new THREE.LatheGeometry(points, 64)
-    geom.computeVertexNormals()
-    return geom
+/**
+ * Evaluates the outer radial silhouette of the layered Norway-spruce crown.
+ */
+export function sampleCanopyRadiusAt(y: number, margin = 0): number {
+  const t = THREE.MathUtils.clamp((y - CANOPY_BOTTOM_Y) / CANOPY_SPAN_Y, 0, 1)
+  if (y < CANOPY_BOTTOM_Y - 0.18 || y > CANOPY_TOP_Y + 0.1) {
+    return 0.16 + margin
   }
+  const cone = 1.66 * Math.pow(1 - t, 0.88) + 0.08 * Math.sin(t * Math.PI)
+  const whorl = 1 + 0.075 * Math.sin(t * 9 * Math.PI * 2) * (1 - t * 0.45)
+  const skirtEase =
+    y < CANOPY_BOTTOM_Y
+      ? THREE.MathUtils.smoothstep(y, CANOPY_BOTTOM_Y - 0.18, CANOPY_BOTTOM_Y)
+      : 1
+  return Math.max(0.08, cone * whorl * skirtEase) + margin
+}
 
-  const lowerNest = Math.max(0.16, outerRadius * 0.62)
-  const upperNest = Math.max(0.09, upperRadius * 0.72)
-
-  points.push(new THREE.Vector2(lowerNest, -halfH))
-  points.push(new THREE.Vector2(outerRadius - halfH * 0.78, -halfH * 0.98))
-
-  // Rounded equatorial contour preserving the 2023 layered pill silhouette with a subtle undercut.
-  const arcSteps = 18
-  const rimRadius = halfH * 0.94
-  const rimCenterX = Math.max(0.06, outerRadius - rimRadius)
-  for (let i = 0; i <= arcSteps; i++) {
-    const t = i / arcSteps
-    const theta = -Math.PI * 0.48 + t * Math.PI * 0.96
-    const shoulderEase = theta > 0 ? 1 - Math.sin(theta) * 0.08 : 1
-    const r = rimCenterX + Math.cos(theta) * rimRadius * shoulderEase
-    const y = Math.sin(theta) * rimRadius * 0.98
-    points.push(new THREE.Vector2(Math.max(0.04, r), y))
-  }
-
-  points.push(new THREE.Vector2(upperNest, halfH))
-  const geom = new THREE.LatheGeometry(points, 72)
+function createWalnutPlatterGeometry(): THREE.LatheGeometry {
+  const profile = [
+    new THREE.Vector2(0.001, -0.53),
+    new THREE.Vector2(2.04, -0.53),
+    new THREE.Vector2(2.14, -0.51),
+    new THREE.Vector2(2.26, -0.49),
+    new THREE.Vector2(2.36, -0.44),
+    new THREE.Vector2(2.43, -0.37),
+    new THREE.Vector2(2.48, -0.3),
+    new THREE.Vector2(2.52, -0.24),
+    new THREE.Vector2(2.5, -0.2),
+    new THREE.Vector2(2.455, -0.185),
+    new THREE.Vector2(2.485, -0.155),
+    new THREE.Vector2(2.47, -0.09),
+    new THREE.Vector2(2.41, -0.03),
+    new THREE.Vector2(2.445, 0.006),
+    new THREE.Vector2(2.42, 0.036),
+    new THREE.Vector2(2.33, 0.042),
+    new THREE.Vector2(2.28, 0.005),
+    new THREE.Vector2(2.26, -0.06),
+    new THREE.Vector2(0.001, -0.06),
+  ]
+  const geom = new THREE.LatheGeometry(profile, 88)
   geom.computeVertexNormals()
   return geom
 }
 
-function createFrostAlphaTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = 4
-  canvas.height = 64
-  const ctx = canvas.getContext('2d')!
-  const grad = ctx.createLinearGradient(0, 0, 0, 64)
-  grad.addColorStop(0, 'rgba(255,255,255,0.62)')
-  grad.addColorStop(0.52, 'rgba(255,255,255,0.92)')
-  grad.addColorStop(0.78, 'rgba(255,255,255,0.58)')
-  grad.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = grad
-  ctx.fillRect(0, 0, 4, 64)
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.flipY = false
-  tex.wrapS = THREE.RepeatWrapping
-  tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.needsUpdate = true
-  return tex
+function createFootGeometry(): THREE.LatheGeometry {
+  const profile = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(0.115, 0),
+    new THREE.Vector2(0.145, 0.018),
+    new THREE.Vector2(0.152, 0.046),
+    new THREE.Vector2(0.128, 0.072),
+    new THREE.Vector2(0.105, 0.088),
+    new THREE.Vector2(0.132, 0.106),
+  ]
+  const geom = new THREE.LatheGeometry(profile, 22)
+  geom.computeVertexNormals()
+  return geom
 }
 
-function createTierFrostRing(
-  contour: TierContour,
-  upperRadius: number
-): THREE.BufferGeometry {
-  const { outerRadius, halfH, tier } = contour
-  const radialSegs = 72
-  const ringSegs = 6
-  const innerBase = Math.max(upperRadius * 0.78, outerRadius * 0.62)
-  const outerBase = outerRadius - halfH * 0.42
+function createWindupKeyBow(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.04, -0.075)
+  shape.bezierCurveTo(0.08, -0.34, 0.45, -0.37, 0.49, -0.15)
+  shape.bezierCurveTo(0.51, -0.035, 0.35, -0.01, 0.28, 0)
+  shape.bezierCurveTo(0.35, 0.01, 0.51, 0.035, 0.49, 0.15)
+  shape.bezierCurveTo(0.45, 0.37, 0.08, 0.34, -0.04, 0.075)
+  shape.closePath()
 
-  const positions = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 3)
-  const uvs = new Float32Array((radialSegs + 1) * (ringSegs + 1) * 2)
+  const lowerHole = new THREE.Path()
+  lowerHole.absellipse(0.245, -0.155, 0.132, 0.082, 0, Math.PI * 2, true, -0.18)
+  shape.holes.push(lowerHole)
+
+  const upperHole = new THREE.Path()
+  upperHole.absellipse(0.245, 0.155, 0.132, 0.082, 0, Math.PI * 2, true, 0.18)
+  shape.holes.push(upperHole)
+
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.042,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.014,
+    bevelSegments: 4,
+    curveSegments: 24,
+  })
+  geom.translate(0, 0, -0.021)
+  geom.computeVertexNormals()
+  return geom
+}
+
+/**
+ * Builds a slightly curved spruce trunk with organic fluted root flare seated inside the snow mound.
+ */
+function createOrganicTrunkGeometry(totalHeight: number): THREE.BufferGeometry {
+  const radialSegs = 28
+  const heightSegs = 22
+  const positions = new Float32Array((radialSegs + 1) * (heightSegs + 1) * 3)
+  const uvs = new Float32Array((radialSegs + 1) * (heightSegs + 1) * 2)
   const indices: number[] = []
 
-  for (let i = 0; i <= radialSegs; i++) {
-    const u = i / radialSegs
-    const theta = u * Math.PI * 2
-    const driftWave =
-      Math.sin(theta * 3 + tier * 1.9) * 0.036 +
-      Math.cos(theta * 5 - tier * 2.4) * 0.02 +
-      Math.sin(theta * 8 + tier * 0.7) * 0.009
+  for (let j = 0; j <= heightSegs; j++) {
+    const v = j / heightSegs
+    const y = -0.06 + v * totalHeight
+    const baseR = THREE.MathUtils.lerp(0.195, 0.028, Math.pow(v, 0.82))
+    const flare = Math.pow(Math.max(0, 1 - v / 0.24), 2.35)
+    const bendX = Math.sin(v * Math.PI * 1.15) * 0.028 * (1 - v)
+    const bendZ = Math.cos(v * Math.PI * 0.9) * 0.014 * Math.sin(v * Math.PI)
 
-    for (let j = 0; j <= ringSegs; j++) {
-      const v = j / ringSegs
-      const rEdge = outerBase + driftWave * v
-      const r = THREE.MathUtils.lerp(innerBase, rEdge, v)
-      const curveDrop = Math.pow(v, 2.35) * halfH * 0.24
-      const thickness = Math.sin(v * Math.PI) * 0.022
-      const y = contour.centerY + halfH * 0.935 - curveDrop + thickness
+    for (let i = 0; i <= radialSegs; i++) {
+      const u = i / radialSegs
+      const theta = u * Math.PI * 2
+      const rootLobe =
+        0.5 +
+        0.5 * Math.sin(theta * 5 + 0.4 + Math.sin(theta * 2) * 0.45) * 0.72 +
+        0.28 * Math.cos(theta * 3 - 0.9)
+      const barkRipple =
+        Math.sin(theta * 9 + v * 7) * 0.0045 +
+        Math.cos(theta * 14 - v * 11) * 0.0025
+      const r = baseR + flare * (0.065 + rootLobe * 0.105) + barkRipple
 
-      const vert = i * (ringSegs + 1) + j
-      positions[vert * 3] = Math.cos(theta) * r
-      positions[vert * 3 + 1] = y
-      positions[vert * 3 + 2] = Math.sin(theta) * r
-      uvs[vert * 2] = u * 4
-      uvs[vert * 2 + 1] = v
+      const idx = j * (radialSegs + 1) + i
+      positions[idx * 3] = bendX + Math.cos(theta) * r
+      positions[idx * 3 + 1] = y
+      positions[idx * 3 + 2] = bendZ + Math.sin(theta) * r
+      uvs[idx * 2] = u
+      uvs[idx * 2 + 1] = v * 2.4
     }
   }
 
-  for (let i = 0; i < radialSegs; i++) {
-    for (let j = 0; j < ringSegs; j++) {
-      const a = i * (ringSegs + 1) + j
-      const b = (i + 1) * (ringSegs + 1) + j
-      const c = a + 1
-      const d = b + 1
-      // Outward +Y winding when theta sweeps from +X toward +Z.
-      indices.push(a, b, c, b, d, c)
+  for (let j = 0; j < heightSegs; j++) {
+    for (let i = 0; i < radialSegs; i++) {
+      const a = j * (radialSegs + 1) + i
+      const b = a + 1
+      const c = a + (radialSegs + 1)
+      const d = c + 1
+      indices.push(a, c, b, b, c, d)
     }
   }
 
@@ -216,26 +189,204 @@ function createTierFrostRing(
   return geom
 }
 
-function createFacetedStarGeometry(
-  outerR = 0.365,
-  innerR = 0.148,
-  depth = 0.135
+/**
+ * Builds a subtly arched, V-cupped low-poly sprig card with upward-biased smooth normals
+ * so overlapping instanced cards shade like plush continuous foliage volume.
+ */
+function createFrondCardGeometry(): THREE.BufferGeometry {
+  const segX = 2
+  const segZ = 3
+  const positions: number[] = []
+  const normals: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  const tmpN = new THREE.Vector3()
+
+  for (let iz = 0; iz <= segZ; iz++) {
+    const v = iz / segZ
+    const z = v
+    // Graceful downward drape through the middle with a subtle upward spruce tip flick.
+    const archY = -Math.sin(v * Math.PI) * 0.095 + Math.pow(v, 2.8) * 0.07
+    for (let ix = 0; ix <= segX; ix++) {
+      const u = ix / segX
+      const side = (u - 0.5) * 2
+      const widthScale =
+        0.74 + 0.26 * Math.sin(Math.min(1, v * 1.08 + 0.1) * Math.PI)
+      const x = side * 0.52 * widthScale
+      const cupY = -Math.abs(side) * 0.075 * (0.45 + 0.55 * v)
+      positions.push(x, archY + cupY, z)
+      uvs.push(u, v)
+
+      tmpN.set(side * 0.36, 0.88, 0.34 * v + 0.14).normalize()
+      normals.push(tmpN.x, tmpN.y, tmpN.z)
+    }
+  }
+
+  for (let iz = 0; iz < segZ; iz++) {
+    for (let ix = 0; ix < segX; ix++) {
+      const a = iz * (segX + 1) + ix
+      const b = a + 1
+      const c = a + (segX + 1)
+      const d = c + 1
+      indices.push(a, c, b, b, c, d)
+    }
+  }
+
+  const geom = new THREE.BufferGeometry()
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geom.setIndex(indices)
+  return geom
+}
+
+function createInnerCoreGeometry(): THREE.BufferGeometry {
+  const radialSegs = 20
+  const heightSegs = 14
+  const positions = new Float32Array((radialSegs + 1) * (heightSegs + 1) * 3)
+  const indices: number[] = []
+  const startY = CANOPY_BOTTOM_Y - TRUNK_PIVOT_Y + 0.12
+  const span = CANOPY_SPAN_Y - 0.34
+
+  for (let j = 0; j <= heightSegs; j++) {
+    const t = j / heightSegs
+    const y = startY + t * span
+    const worldY = y + TRUNK_PIVOT_Y
+    const rBase = sampleCanopyRadiusAt(worldY, 0) * (0.48 * (1 - t * 0.25))
+    for (let i = 0; i <= radialSegs; i++) {
+      const theta = (i / radialSegs) * Math.PI * 2
+      const jitter =
+        1 +
+        0.12 * Math.sin(theta * 5 + t * 8) +
+        0.07 * Math.cos(theta * 7 - t * 11)
+      const r = j === heightSegs ? 0.01 : Math.max(0.025, rBase * jitter)
+      const idx = j * (radialSegs + 1) + i
+      positions[idx * 3] = Math.cos(theta) * r
+      positions[idx * 3 + 1] = y
+      positions[idx * 3 + 2] = Math.sin(theta) * r
+    }
+  }
+
+  for (let j = 0; j < heightSegs; j++) {
+    for (let i = 0; i < radialSegs; i++) {
+      const a = j * (radialSegs + 1) + i
+      const b = a + 1
+      const c = a + (radialSegs + 1)
+      const d = c + 1
+      indices.push(a, c, b, b, c, d)
+    }
+  }
+
+  const geom = new THREE.BufferGeometry()
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geom.setIndex(indices)
+  geom.computeVertexNormals()
+  return geom
+}
+
+function createTaperedLimb(
+  curve: THREE.QuadraticBezierCurve3,
+  rStart: number,
+  rEnd: number
 ): THREE.BufferGeometry {
-  const perimeter: Array<[number, number]> = []
+  const segs = 4
+  const radSegs = 5
+  const positions: number[] = []
+  const indices: number[] = []
+  const up = new THREE.Vector3(0, 1, 0)
+  const pt = new THREE.Vector3()
+  const tangent = new THREE.Vector3()
+  const side = new THREE.Vector3()
+  const normal = new THREE.Vector3()
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs
+    curve.getPoint(t, pt)
+    curve.getTangent(t, tangent).normalize()
+    side.crossVectors(tangent, up)
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0)
+    else side.normalize()
+    normal.crossVectors(side, tangent).normalize()
+    const r = THREE.MathUtils.lerp(rStart, rEnd, t)
+    for (let j = 0; j <= radSegs; j++) {
+      const a = (j / radSegs) * Math.PI * 2
+      const ca = Math.cos(a) * r
+      const sa = Math.sin(a) * r
+      positions.push(
+        pt.x + side.x * ca + normal.x * sa,
+        pt.y + side.y * ca + normal.y * sa,
+        pt.z + side.z * ca + normal.z * sa
+      )
+    }
+  }
+
+  for (let i = 0; i < segs; i++) {
+    for (let j = 0; j < radSegs; j++) {
+      const a = i * (radSegs + 1) + j
+      const b = a + 1
+      const c = a + (radSegs + 1)
+      const d = c + 1
+      indices.push(a, c, b, b, c, d)
+    }
+  }
+
+  const geom = new THREE.BufferGeometry()
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geom.setIndex(indices)
+  geom.computeVertexNormals()
+  return geom
+}
+
+/**
+ * Generates a faceted, shoulder-beveled five-point brass star so crisp highlights travel across every ridge.
+ */
+function createBeveledStarGeometry(
+  outerR: number,
+  innerR: number,
+  depth: number,
+  bevelDepth: number
+): THREE.BufferGeometry {
+  const outer: Array<[number, number]> = []
+  const shoulder: Array<[number, number]> = []
   for (let i = 0; i < 10; i++) {
     const angle = Math.PI / 2 + (i * Math.PI) / 5
     const r = i % 2 === 0 ? outerR : innerR
-    perimeter.push([Math.cos(angle) * r, Math.sin(angle) * r])
+    const sr = i % 2 === 0 ? outerR * 0.87 : innerR * 0.88
+    outer.push([Math.cos(angle) * r, Math.sin(angle) * r])
+    shoulder.push([Math.cos(angle) * sr, Math.sin(angle) * sr])
   }
 
   const coords: number[] = []
+  const pushTri = (
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number
+  ) => {
+    coords.push(ax, ay, az, bx, by, bz, cx, cy, cz)
+  }
+
   for (let i = 0; i < 10; i++) {
-    const [x0, y0] = perimeter[i]!
-    const [x1, y1] = perimeter[(i + 1) % 10]!
-    // Front ridge facet (+Z normal)
-    coords.push(0, 0, depth, x0, y0, 0, x1, y1, 0)
-    // Back ridge facet (-Z normal)
-    coords.push(0, 0, -depth, x1, y1, 0, x0, y0, 0)
+    const next = (i + 1) % 10
+    const [ox0, oy0] = outer[i]!
+    const [ox1, oy1] = outer[next]!
+    const [sx0, sy0] = shoulder[i]!
+    const [sx1, sy1] = shoulder[next]!
+
+    // Front main ridge and angled bevel collar.
+    pushTri(0, 0, depth, sx0, sy0, bevelDepth, sx1, sy1, bevelDepth)
+    pushTri(sx0, sy0, bevelDepth, ox0, oy0, 0, ox1, oy1, 0)
+    pushTri(sx0, sy0, bevelDepth, ox1, oy1, 0, sx1, sy1, bevelDepth)
+
+    // Back mirrored ridge and bevel collar.
+    pushTri(0, 0, -depth, sx1, sy1, -bevelDepth, sx0, sy0, -bevelDepth)
+    pushTri(sx1, sy1, -bevelDepth, ox1, oy1, 0, ox0, oy0, 0)
+    pushTri(sx1, sy1, -bevelDepth, ox0, oy0, 0, sx0, sy0, -bevelDepth)
   }
 
   const geom = new THREE.BufferGeometry()
@@ -244,66 +395,167 @@ function createFacetedStarGeometry(
   return geom
 }
 
-function createWalnutPlatterGeometry(): THREE.LatheGeometry {
-  const profile = [
-    new THREE.Vector2(0.001, -0.56),
-    new THREE.Vector2(2.04, -0.56),
-    new THREE.Vector2(2.08, -0.53),
-    new THREE.Vector2(2.3, -0.52),
-    new THREE.Vector2(2.41, -0.45),
-    new THREE.Vector2(2.49, -0.34),
-    new THREE.Vector2(2.51, -0.25),
-    new THREE.Vector2(2.47, -0.14),
-    new THREE.Vector2(2.41, -0.05),
-    new THREE.Vector2(2.44, -0.01),
-    new THREE.Vector2(2.39, 0.03),
-    new THREE.Vector2(2.3, 0.03),
-    new THREE.Vector2(2.26, -0.04),
-    new THREE.Vector2(0.001, -0.04),
-  ]
-  const geom = new THREE.LatheGeometry(profile, 84)
+function createRoundedBoxGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  radius: number
+): THREE.ExtrudeGeometry {
+  const hw = width * 0.5 - radius
+  const hh = depth * 0.5 - radius
+  const shape = new THREE.Shape()
+  shape.moveTo(-hw, -hh - radius)
+  shape.lineTo(hw, -hh - radius)
+  shape.quadraticCurveTo(hw + radius, -hh - radius, hw + radius, -hh)
+  shape.lineTo(hw + radius, hh)
+  shape.quadraticCurveTo(hw + radius, hh + radius, hw, hh + radius)
+  shape.lineTo(-hw, hh + radius)
+  shape.quadraticCurveTo(-hw - radius, hh + radius, -hw - radius, hh)
+  shape.lineTo(-hw - radius, -hh)
+  shape.quadraticCurveTo(-hw - radius, -hh - radius, -hw, -hh - radius)
+
+  const innerH = Math.max(0.01, height - radius * 2)
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: innerH,
+    bevelEnabled: true,
+    bevelThickness: radius,
+    bevelSize: radius,
+    bevelSegments: 2,
+    curveSegments: 4,
+  })
+  geom.rotateX(-Math.PI / 2)
+  geom.translate(0, radius, 0)
   geom.computeVertexNormals()
   return geom
 }
 
-function createWindupKeyBow(): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape()
-  shape.moveTo(-0.04, -0.08)
-  shape.bezierCurveTo(0.08, -0.34, 0.44, -0.38, 0.48, -0.16)
-  shape.bezierCurveTo(0.51, -0.04, 0.36, -0.01, 0.29, 0)
-  shape.bezierCurveTo(0.36, 0.01, 0.51, 0.04, 0.48, 0.16)
-  shape.bezierCurveTo(0.44, 0.38, 0.08, 0.34, -0.04, 0.08)
-  shape.closePath()
+function buildGiftBox(
+  options: {
+    w: number
+    h: number
+    d: number
+    wrapColor: string
+    ribbonColor: string
+  },
+  track: <T extends { dispose: () => void }>(item: T) => T
+): THREE.Group {
+  const box = new THREE.Group()
+  const wrapMat = track(
+    new THREE.MeshStandardMaterial({
+      color: options.wrapColor,
+      roughness: 0.78,
+      metalness: 0.02,
+    })
+  )
+  const ribbonMat = track(
+    new THREE.MeshStandardMaterial({
+      color: options.ribbonColor,
+      roughness: 0.34,
+      metalness: 0.38,
+    })
+  )
 
-  const lowerHole = new THREE.Path()
-  lowerHole.absellipse(0.24, -0.16, 0.135, 0.085, 0, Math.PI * 2, true, -0.18)
-  shape.holes.push(lowerHole)
+  const body = new THREE.Mesh(
+    track(
+      createRoundedBoxGeometry(options.w, options.h * 0.82, options.d, 0.018)
+    ),
+    wrapMat
+  )
+  body.castShadow = true
+  body.receiveShadow = true
+  box.add(body)
 
-  const upperHole = new THREE.Path()
-  upperHole.absellipse(0.24, 0.16, 0.135, 0.085, 0, Math.PI * 2, true, 0.18)
-  shape.holes.push(upperHole)
+  const lidH = options.h * 0.24
+  const lid = new THREE.Mesh(
+    track(
+      createRoundedBoxGeometry(
+        options.w + 0.026,
+        lidH,
+        options.d + 0.026,
+        0.016
+      )
+    ),
+    wrapMat
+  )
+  lid.position.y = options.h - lidH
+  lid.castShadow = true
+  lid.receiveShadow = true
+  box.add(lid)
 
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.045,
-    bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.014,
-    bevelSegments: 4,
-    curveSegments: 24,
-  })
-  geom.translate(0, 0, -0.0225)
-  geom.computeVertexNormals()
-  return geom
+  const bandW = Math.min(options.w, options.d) * 0.17
+  const bandX = new THREE.Mesh(
+    track(new THREE.BoxGeometry(options.w + 0.032, options.h + 0.008, bandW)),
+    ribbonMat
+  )
+  bandX.position.y = options.h * 0.5 + 0.002
+  const bandZ = new THREE.Mesh(
+    track(new THREE.BoxGeometry(bandW, options.h + 0.008, options.d + 0.032)),
+    ribbonMat
+  )
+  bandZ.position.y = options.h * 0.5 + 0.002
+  box.add(bandX, bandZ)
+
+  const knot = new THREE.Mesh(
+    track(new THREE.SphereGeometry(bandW * 0.52, 10, 8)),
+    ribbonMat
+  )
+  knot.scale.set(1.1, 0.72, 1.1)
+  knot.position.y = options.h + 0.018
+  box.add(knot)
+
+  const loopGeom = track(
+    new THREE.TorusGeometry(bandW * 0.92, bandW * 0.24, 8, 16)
+  )
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI) / 2 + Math.PI / 4
+    const loop = new THREE.Mesh(loopGeom, ribbonMat)
+    loop.position.set(
+      Math.cos(angle) * bandW * 0.72,
+      options.h + bandW * 0.54,
+      Math.sin(angle) * bandW * 0.72
+    )
+    loop.rotation.y = -angle
+    loop.rotation.x = 0.62
+    loop.scale.set(1.18, 0.72, 0.85)
+    box.add(loop)
+  }
+
+  return box
+}
+
+function createPineconeGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const layers = 5
+  for (let l = 0; l < layers; l++) {
+    const t = l / (layers - 1)
+    const y = 0.02 + t * 0.115
+    const ringR = Math.sin((0.18 + t * 0.76) * Math.PI) * 0.056
+    const count = l === 0 || l === layers - 1 ? 5 : 7
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + l * 0.52
+      const scale = new THREE.DodecahedronGeometry(0.026 * (1 - t * 0.34), 0)
+      scale.scale(0.85, 0.58, 1.32)
+      scale.rotateX(-0.52 + t * 0.32)
+      scale.rotateY(-a + Math.PI / 2)
+      scale.translate(Math.cos(a) * ringR * 0.62, y, Math.sin(a) * ringR * 0.62)
+      parts.push(scale)
+    }
+  }
+  const merged = mergeGeometries(parts, false)
+  for (const part of parts) part.dispose()
+  merged.computeVertexNormals()
+  return merged
 }
 
 export interface BuiltMusicTree {
   root: THREE.Group
-  /** Pivots around TRUNK_PIVOT_Y so tapping the trunk rocks tree and attached bulbs together. */
+  /** Pivots around TRUNK_PIVOT_Y so tapping the trunk rocks tree and ornaments together. */
   treeRig: THREE.Group
   starGroup: THREE.Group
-  starHitMesh: THREE.Mesh
-  trunkHitMesh: THREE.Mesh
   brassMaterial: THREE.MeshStandardMaterial
+  brassTextures: SurfaceDetailTextures
+  branchTips: readonly THREE.Vector3[]
+  setInnerWarmth: (level: number) => void
   triggerStarSpark: () => void
   triggerNoteStarBoost: () => void
   triggerTrunkNudge: () => void
@@ -317,9 +569,11 @@ export interface BuiltMusicTree {
 }
 
 export function buildMusicTree(options: {
-  snowBump: THREE.Texture
   glowTexture: THREE.Texture
-  ringTexture: THREE.Texture
+  sampleSnowHeight: (x: number, z: number) => number
+  branchInstances: number
+  anisotropy: number
+  alphaToCoverage: boolean
 }): BuiltMusicTree {
   const disposables: Array<{ dispose: () => void }> = []
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -329,10 +583,10 @@ export function buildMusicTree(options: {
 
   const root = new THREE.Group()
 
-  // Grounding ambient shadow under the walnut music box platter.
-  const shadowTex = track(createContactShadowTexture(0.76, 1.75))
+  // Broad ambient contact shadow anchoring the walnut plinth onto the dark tabletop.
+  const shadowTex = track(createContactShadowTexture(0.84, 1.75))
   const shadowPlane = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(7.8, 7.8)),
+    track(new THREE.PlaneGeometry(7.6, 7.6)),
     track(
       new THREE.MeshBasicMaterial({
         map: shadowTex,
@@ -342,116 +596,114 @@ export function buildMusicTree(options: {
     )
   )
   shadowPlane.rotation.x = -Math.PI / 2
-  shadowPlane.position.y = PLATTER_BOTTOM_Y
+  shadowPlane.position.y = PLATTER_BOTTOM_Y + 0.002
   root.add(shadowPlane)
 
-  // Recessed felt pad.
-  const feltMat = track(
-    new THREE.MeshStandardMaterial({
-      color: '#181e1d',
-      roughness: 0.96,
-      metalness: 0,
-    })
-  )
-  const feltMesh = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(2.04, 2.02, 0.04, 64)),
-    feltMat
-  )
-  feltMesh.position.y = -0.58
-  root.add(feltMesh)
-
-  // Shared brushed brass hardware material.
+  // Shared brushed antique-brass hardware material.
+  const brassTextures = track(createBrushedBrassTextures(options.anisotropy))
   const brassMaterial = track(
     new THREE.MeshStandardMaterial({
-      color: '#d9b462',
-      metalness: 0.88,
-      roughness: 0.26,
+      color: '#d8b463',
+      roughnessMap: brassTextures.roughnessMap,
+      normalMap: brassTextures.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      metalness: 0.9,
+      roughness: 1,
     })
   )
 
-  // Oiled walnut platter.
-  const walnutTex = track(
-    createTurnedWoodTextures({
-      baseHex: '#4f3320',
-      grainHex: '#2f1c10',
-      highlightHex: '#6c472e',
-      seed: 17,
-      baseRoughness: 0.44,
-      roughnessSpread: 0.18,
-      ringDensity: 5.5,
-      repeatX: 3,
-      repeatY: 2,
-    })
-  )
+  // Four low-profile turned brass feet lifting the plinth slightly off the desk surface.
+  const footGeom = track(createFootGeometry())
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI) / 2 + Math.PI / 4
+    const foot = new THREE.Mesh(footGeom, brassMaterial)
+    foot.position.set(
+      Math.cos(angle) * 1.92,
+      PLATTER_BOTTOM_Y,
+      Math.sin(angle) * 1.92
+    )
+    foot.castShadow = true
+    foot.receiveShadow = true
+    root.add(foot)
+  }
+
+  // Oiled turned black-walnut plinth.
+  const walnutTex = track(createWalnutWoodTextures(options.anisotropy))
   const walnutMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: walnutTex.map,
+      normalMap: walnutTex.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughnessMap: walnutTex.roughnessMap,
-      bumpMap: walnutTex.bumpMap,
-      bumpScale: 0.012,
       roughness: 1,
-      metalness: 0.02,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.34,
+      metalness: 0.04,
+      envMapIntensity: 1.05,
     })
   )
   const platterMesh = new THREE.Mesh(
     track(createWalnutPlatterGeometry()),
     walnutMat
   )
-  // Tuck the lathe UV seam cleanly to the back (-Z).
   platterMesh.rotation.y = Math.PI
   platterMesh.castShadow = true
   platterMesh.receiveShadow = true
   root.add(platterMesh)
 
-  // Brass inlay rim & belly hairline band.
+  // Beveled upper lip ring and twin hairline waist moldings.
   const upperRim = new THREE.Mesh(
-    track(new THREE.TorusGeometry(2.345, 0.022, 16, 96)),
+    track(new THREE.TorusGeometry(2.365, 0.025, 16, 96)),
     brassMaterial
   )
   upperRim.rotation.x = Math.PI / 2
-  upperRim.position.y = 0.028
+  upperRim.position.y = 0.036
   root.add(upperRim)
 
-  const bellyBand = new THREE.Mesh(
-    track(new THREE.TorusGeometry(2.502, 0.012, 12, 96)),
+  const waistUpper = new THREE.Mesh(
+    track(new THREE.TorusGeometry(2.462, 0.009, 10, 96)),
     brassMaterial
   )
-  bellyBand.rotation.x = Math.PI / 2
-  bellyBand.position.y = -0.265
-  root.add(bellyBand)
+  waistUpper.rotation.x = Math.PI / 2
+  waistUpper.position.y = -0.185
+  root.add(waistUpper)
 
-  // Front subtle inlaid brass diamond escutcheon.
-  const escutcheon = new THREE.Mesh(
-    track(new THREE.OctahedronGeometry(0.055, 0)),
+  const waistLower = new THREE.Mesh(
+    track(new THREE.TorusGeometry(2.518, 0.011, 10, 96)),
     brassMaterial
   )
-  escutcheon.scale.set(1.25, 0.72, 0.25)
-  escutcheon.position.set(0, -0.265, 2.504)
+  waistLower.rotation.x = Math.PI / 2
+  waistLower.position.y = -0.24
+  root.add(waistLower)
+
+  // Front inlaid brass lozenge marking the melody-playing face during 360° orbit inspection.
+  const escutcheon = new THREE.Mesh(
+    track(new THREE.OctahedronGeometry(0.058, 0)),
+    brassMaterial
+  )
+  escutcheon.scale.set(1.45, 0.68, 0.24)
+  escutcheon.position.set(0, -0.24, 2.522)
   root.add(escutcheon)
 
-  // Side clockwork wind-up key.
+  // Side clockwork wind-up key with stepped collar bushing and beveled bow.
   const keyAnchor = new THREE.Group()
-  keyAnchor.position.set(2.47, -0.27, 0.24)
-  keyAnchor.rotation.y = -0.14
+  keyAnchor.position.set(2.48, -0.24, 0.18)
+  keyAnchor.rotation.y = -0.09
   root.add(keyAnchor)
 
   const bushing = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.115, 0.135, 0.06, 24)),
+    track(new THREE.CylinderGeometry(0.118, 0.145, 0.068, 24)),
     brassMaterial
   )
   bushing.rotation.z = Math.PI / 2
-  bushing.position.x = 0.015
+  bushing.position.x = 0.012
   keyAnchor.add(bushing)
 
   const keySpinner = new THREE.Group()
-  keySpinner.position.x = 0.03
-  keySpinner.rotation.x = 0.38
+  keySpinner.position.x = 0.036
+  keySpinner.rotation.x = 0.34
   keyAnchor.add(keySpinner)
 
   const keyShaft = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.044, 0.052, 0.28, 20)),
+    track(new THREE.CylinderGeometry(0.044, 0.054, 0.28, 20)),
     brassMaterial
   )
   keyShaft.rotation.z = Math.PI / 2
@@ -459,235 +711,641 @@ export function buildMusicTree(options: {
   keyShaft.castShadow = true
   keySpinner.add(keyShaft)
 
+  const shaftCollar = new THREE.Mesh(
+    track(new THREE.TorusGeometry(0.056, 0.012, 10, 20)),
+    brassMaterial
+  )
+  shaftCollar.rotation.y = Math.PI / 2
+  shaftCollar.position.x = 0.23
+  keySpinner.add(shaftCollar)
+
   const keyBow = new THREE.Mesh(track(createWindupKeyBow()), brassMaterial)
-  keyBow.position.x = 0.27
+  keyBow.position.x = 0.275
   keyBow.castShadow = true
   keySpinner.add(keyBow)
 
-  // Pivoted rig holding trunk, canopy, brass star, and externally attached bulbs.
+  // Soft trunk snow-nest grounding shadow.
+  const rootShadowTex = track(createContactShadowTexture(0.56, 2.1))
+  const rootShadow = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(1.18, 1.18)),
+    track(
+      new THREE.MeshBasicMaterial({
+        map: rootShadowTex,
+        transparent: true,
+        depthWrite: false,
+      })
+    )
+  )
+  rootShadow.rotation.x = -Math.PI / 2
+  rootShadow.position.y = options.sampleSnowHeight(0, 0) + 0.008
+  root.add(rootShadow)
+
+  // Resting miniature gift boxes and pinecones framing the spruce without obstructing snowman or plow lane.
+  const propShadowTex = track(createContactShadowTexture(0.52, 2.15))
+  const propShadowMat = track(
+    new THREE.MeshBasicMaterial({
+      map: propShadowTex,
+      transparent: true,
+      depthWrite: false,
+    })
+  )
+  const giftSpecs = [
+    {
+      x: -0.96,
+      z: 0.58,
+      rotY: 0.42,
+      w: 0.42,
+      h: 0.31,
+      d: 0.38,
+      wrapColor: '#7a2528',
+      ribbonColor: '#d7b46a',
+    },
+    {
+      x: -0.58,
+      z: 0.88,
+      rotY: -0.26,
+      w: 0.28,
+      h: 0.22,
+      d: 0.26,
+      wrapColor: '#9b7b56',
+      ribbonColor: '#8d2d2f',
+    },
+    {
+      x: -0.64,
+      z: -0.84,
+      rotY: 0.74,
+      w: 0.44,
+      h: 0.34,
+      d: 0.36,
+      wrapColor: '#214537',
+      ribbonColor: '#d8be82',
+    },
+    {
+      x: 0.68,
+      z: -0.78,
+      rotY: -0.54,
+      w: 0.36,
+      h: 0.27,
+      d: 0.34,
+      wrapColor: '#6d2a34',
+      ribbonColor: '#d5b97d',
+    },
+  ]
+  for (const spec of giftSpecs) {
+    const gy = options.sampleSnowHeight(spec.x, spec.z)
+    const gift = buildGiftBox(spec, track)
+    gift.position.set(spec.x, gy - 0.018, spec.z)
+    gift.rotation.y = spec.rotY
+    root.add(gift)
+
+    const sSize = Math.max(spec.w, spec.d) * 1.65
+    const pad = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(sSize, sSize)),
+      propShadowMat
+    )
+    pad.rotation.x = -Math.PI / 2
+    pad.position.set(spec.x, gy + 0.006, spec.z)
+    root.add(pad)
+  }
+
+  const coneGeom = track(createPineconeGeometry())
+  const coneMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#543520',
+      roughness: 0.88,
+      metalness: 0.02,
+    })
+  )
+  const coneCoords: Array<[number, number, number, number, number]> = [
+    [-0.36, 0.62, 1.05, 0.95, 0.28],
+    [0.44, 0.68, 0.92, -0.5, 1.12],
+    [-1.12, -0.14, 1.12, 1.24, 2.05],
+    [0.12, -0.96, 0.98, 1.05, 0.8],
+    [1.06, -0.22, 0.88, 1.15, 2.6],
+  ]
+  for (const [cx, cz, scale, tiltX, rotY] of coneCoords) {
+    const cy = options.sampleSnowHeight(cx, cz)
+    const cone = new THREE.Mesh(coneGeom, coneMat)
+    cone.position.set(cx, cy + 0.01, cz)
+    cone.scale.setScalar(scale)
+    cone.rotation.set(tiltX, rotY, 0.22)
+    cone.castShadow = true
+    cone.receiveShadow = true
+    root.add(cone)
+  }
+
+  // Pivoted rig holding trunk, limbs, flocked spruce needles, star topper, and ornaments.
   const treeRig = new THREE.Group()
   treeRig.position.y = TRUNK_PIVOT_Y
   root.add(treeRig)
 
-  // Brass trunk flange anchored on the snow crest.
-  const flangeProfile = [
-    new THREE.Vector2(0.18, -0.02),
-    new THREE.Vector2(0.32, -0.02),
-    new THREE.Vector2(0.31, 0.02),
-    new THREE.Vector2(0.24, 0.048),
-    new THREE.Vector2(0.195, 0.065),
-  ]
-  const flange = new THREE.Mesh(
-    track(new THREE.LatheGeometry(flangeProfile, 40)),
-    brassMaterial
-  )
-  flange.position.y = 0
-  flange.receiveShadow = true
-  treeRig.add(flange)
-
-  // Turned wooden trunk.
-  const trunkTex = track(
-    createTurnedWoodTextures({
-      baseHex: '#945b2b',
-      grainHex: '#633a17',
-      highlightHex: '#b2753f',
-      seed: 88,
-      baseRoughness: 0.62,
-      roughnessSpread: 0.16,
-      ringDensity: 7,
-      repeatX: 2,
-      repeatY: 1,
-      vertical: true,
-    })
-  )
-  const trunkMat = track(
+  const barkTex = track(createBarkTextures(options.anisotropy))
+  const barkMat = track(
     new THREE.MeshStandardMaterial({
-      map: trunkTex.map,
-      roughnessMap: trunkTex.roughnessMap,
-      bumpMap: trunkTex.bumpMap,
-      bumpScale: 0.015,
+      map: barkTex.map,
+      normalMap: barkTex.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: barkTex.roughnessMap,
       roughness: 1,
-      metalness: 0.02,
+      metalness: 0.01,
     })
   )
-  const trunkHeight = CANOPY_BOTTOM_Y - TRUNK_PIVOT_Y + 0.09
+  const trunkHeight = CANOPY_TOP_Y - TRUNK_PIVOT_Y + 0.06
   const trunkMesh = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.178, 0.215, trunkHeight, 36)),
-    trunkMat
+    track(createOrganicTrunkGeometry(trunkHeight)),
+    barkMat
   )
-  trunkMesh.position.y = trunkHeight * 0.5 + 0.01
   trunkMesh.castShadow = true
   trunkMesh.receiveShadow = true
-  trunkMesh.userData = { hitKind: 'trunk' }
   treeRig.add(trunkMesh)
 
-  // Eight-tier satin lacquered spruce wood canopy + organic snow rim dusting.
-  const boughMaterials = new Map<BoughTone, THREE.MeshPhysicalMaterial>()
-  for (const [tone, spec] of Object.entries(BOUGH_PALETTE) as Array<
-    [BoughTone, (typeof BOUGH_PALETTE)[BoughTone]]
-  >) {
-    const tex = track(
-      createTurnedWoodTextures({
-        baseHex: spec.base,
-        grainHex: spec.grain,
-        highlightHex: spec.highlight,
-        seed: spec.seed,
-        baseRoughness: 0.54,
-        roughnessSpread: 0.15,
-        ringDensity: 6,
-        repeatX: 3,
-        repeatY: 1,
+  // Deep matte inner shadow core lending natural canopy opacity from steep angles.
+  const coreMesh = new THREE.Mesh(
+    track(createInnerCoreGeometry()),
+    track(
+      new THREE.MeshStandardMaterial({
+        color: '#081611',
+        roughness: 0.98,
+        metalness: 0,
       })
     )
-    const mat = track(
-      new THREE.MeshPhysicalMaterial({
-        map: tex.map,
-        roughnessMap: tex.roughnessMap,
-        bumpMap: tex.bumpMap,
-        bumpScale: 0.009,
-        roughness: 1,
-        metalness: 0.01,
-        clearcoat: 0.2,
-        clearcoatRoughness: 0.42,
-      })
+  )
+  coreMesh.castShadow = true
+  treeRig.add(coreMesh)
+
+  // Build radial drooping Norway-spruce limbs merged into one draw call and populate sprig instances.
+  const rand = createRng(771225)
+  const goldenAngle = 2.39996323
+  const limbGeoms: THREE.BufferGeometry[] = []
+  const branchTips: THREE.Vector3[] = []
+
+  interface Placement {
+    pos: THREE.Vector3
+    quat: THREE.Quaternion
+    scale: THREE.Vector3
+    color: THREE.Color
+    snow: number
+  }
+  const placements: Placement[] = []
+
+  const tiers = 13
+  const baseTarget = Math.max(600, options.branchInstances)
+  const upVec = new THREE.Vector3(0, 1, 0)
+  const lookMat = new THREE.Matrix4()
+  const localQuat = new THREE.Quaternion()
+  const baseQuat = new THREE.Quaternion()
+  const localEuler = new THREE.Euler()
+  const pTmp = new THREE.Vector3()
+  const tTmp = new THREE.Vector3()
+  const targetTmp = new THREE.Vector3()
+
+  interface LimbRecord {
+    curve: THREE.QuadraticBezierCurve3
+    tierT: number
+    length: number
+    angle: number
+  }
+  const limbs: LimbRecord[] = []
+
+  for (let tier = 0; tier < tiers; tier++) {
+    const tierT = tier / (tiers - 1) // 0 bottom skirt -> 1 crown leader collar
+    const worldY = THREE.MathUtils.lerp(
+      CANOPY_BOTTOM_Y + 0.08,
+      CANOPY_TOP_Y - 0.14,
+      Math.pow(tierT, 0.96)
     )
-    boughMaterials.set(tone, mat)
+    const count = Math.max(4, Math.round(THREE.MathUtils.lerp(13, 4.4, tierT)))
+    const tierRadius = sampleCanopyRadiusAt(worldY, 0)
+
+    for (let b = 0; b < count; b++) {
+      const angle =
+        tier * goldenAngle +
+        (b / count) * Math.PI * 2 +
+        (rand() - 0.5) * (0.28 / Math.sqrt(count / 4))
+      const yJitter = (rand() - 0.5) * 0.11 * (1 - tierT * 0.55)
+      const startY = worldY + yJitter - TRUNK_PIVOT_Y
+      const length = tierRadius * (0.86 + rand() * 0.22)
+      const droop =
+        THREE.MathUtils.lerp(0.32, -0.05, tierT) * (0.8 + rand() * 0.35)
+      const tipLift = THREE.MathUtils.lerp(0.11, 0.15, tierT)
+      const dirX = Math.cos(angle)
+      const dirZ = Math.sin(angle)
+      const perpX = -dirZ
+      const perpZ = dirX
+      const curveSide = (rand() - 0.5) * 0.12 * length
+
+      const p0 = new THREE.Vector3(dirX * 0.06, startY + 0.05, dirZ * 0.06)
+      const p1 = new THREE.Vector3(
+        dirX * length * 0.56 + perpX * curveSide,
+        startY - droop,
+        dirZ * length * 0.56 + perpZ * curveSide
+      )
+      const p2 = new THREE.Vector3(
+        dirX * length,
+        startY - droop * 0.62 + tipLift,
+        dirZ * length
+      )
+      const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2)
+      limbs.push({ curve, tierT, length, angle })
+      branchTips.push(p2.clone())
+
+      if (length > 0.22) {
+        const rStart = THREE.MathUtils.lerp(0.036, 0.011, tierT)
+        limbGeoms.push(createTaperedLimb(curve, rStart, rStart * 0.26))
+      }
+    }
   }
 
-  const frostAlpha = track(createFrostAlphaTexture())
-  const frostMat = track(
+  const mergedLimbs = mergeGeometries(limbGeoms, false)
+  for (const g of limbGeoms) g.dispose()
+  const limbMat = track(
     new THREE.MeshStandardMaterial({
-      color: '#dce6ef',
-      bumpMap: options.snowBump,
-      bumpScale: 0.01,
-      alphaMap: frostAlpha,
-      transparent: true,
-      depthWrite: false,
-      roughness: 0.9,
+      color: '#3c2718',
+      roughness: 0.94,
       metalness: 0,
     })
   )
+  const limbMesh = new THREE.Mesh(track(mergedLimbs), limbMat)
+  limbMesh.castShadow = true
+  treeRig.add(limbMesh)
 
-  BOUGHS.forEach((bough, index) => {
-    const contour = TIER_CONTOURS[index]!
-    const upperRadius = index > 0 ? TIER_CONTOURS[index - 1]!.outerRadius : 0.07
-    const geom = track(createTierGeometry(contour, upperRadius))
-    const mesh = new THREE.Mesh(geom, boughMaterials.get(bough.tone)!)
-    mesh.position.y = contour.centerY - TRUNK_PIVOT_Y
-    mesh.rotation.y = index * 2.39996
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    treeRig.add(mesh)
+  const totalWeight = limbs.reduce(
+    (sum, limb) => sum + Math.pow(limb.length, 1.15) + 0.18,
+    0
+  )
+  const crownBudget = Math.round(baseTarget * 0.045)
+  const limbBudget = baseTarget - crownBudget
 
-    if (bough.tier >= 2) {
-      const frostGeom = track(createTierFrostRing(contour, upperRadius))
-      const frostMesh = new THREE.Mesh(frostGeom, frostMat)
-      frostMesh.position.y = -TRUNK_PIVOT_Y + 0.004
-      frostMesh.receiveShadow = true
-      frostMesh.castShadow = false
-      treeRig.add(frostMesh)
+  const deepSpruce = new THREE.Color('#143026')
+  const midSpruce = new THREE.Color('#244f3d')
+  const blueSpruce = new THREE.Color('#2b5b52')
+  const tipSpruce = new THREE.Color('#3b6e57')
 
-      const spacer = new THREE.Mesh(
-        track(new THREE.TorusGeometry(upperRadius * 0.72, 0.009, 8, 48)),
-        brassMaterial
+  const pushFrond = (
+    pos: THREE.Vector3,
+    dir: THREE.Vector3,
+    yawOff: number,
+    pitchOff: number,
+    rollOff: number,
+    width: number,
+    length: number,
+    radialRatio: number,
+    tierT: number,
+    upBias: number
+  ) => {
+    targetTmp.copy(pos).add(dir)
+    lookMat.lookAt(targetTmp, pos, upVec)
+    baseQuat.setFromRotationMatrix(lookMat)
+    localEuler.set(pitchOff, yawOff, rollOff, 'YXZ')
+    localQuat.setFromEuler(localEuler)
+    const quat = baseQuat.clone().multiply(localQuat)
+
+    const col = deepSpruce.clone()
+    const huePick = rand()
+    const outerTint =
+      huePick < 0.45 ? midSpruce : huePick < 0.8 ? blueSpruce : tipSpruce
+    const ao = THREE.MathUtils.clamp(
+      0.32 + radialRatio * 0.72 + tierT * 0.14,
+      0.28,
+      1.08
+    )
+    col.lerp(
+      outerTint,
+      THREE.MathUtils.clamp(radialRatio * 0.85 + rand() * 0.25, 0, 1)
+    )
+    col.multiplyScalar(ao * (0.88 + rand() * 0.22))
+
+    const snowPatch =
+      0.5 +
+      0.5 *
+        Math.sin(pos.x * 2.7 + pos.z * 2.1 + pos.y * 1.9) *
+        Math.cos(pos.z * 3.1 - pos.y * 2.4)
+    const snow = THREE.MathUtils.clamp(
+      (0.18 + radialRatio * 0.72) *
+        (0.58 + tierT * 0.48) *
+        upBias *
+        (0.66 + snowPatch * 0.56) *
+        (0.76 + rand() * 0.44),
+      0,
+      1
+    )
+
+    placements.push({
+      pos: pos.clone(),
+      quat,
+      scale: new THREE.Vector3(width, (width + length) * 0.5, length),
+      color: col,
+      snow,
+    })
+  }
+
+  for (const limb of limbs) {
+    const share = (Math.pow(limb.length, 1.15) + 0.18) / totalWeight
+    const count = Math.max(5, Math.round(share * limbBudget))
+    const baseScale = THREE.MathUtils.lerp(
+      0.68,
+      0.3,
+      Math.pow(limb.tierT, 0.86)
+    )
+
+    for (let i = 0; i < count; i++) {
+      const frac = i / Math.max(1, count - 1)
+      const s = THREE.MathUtils.lerp(0.16, 0.99, Math.pow(frac, 0.92))
+      limb.curve.getPoint(s, pTmp)
+      limb.curve.getTangent(s, tTmp).normalize()
+
+      const isTerminal = i === count - 1
+      const side = i % 3 === 0 ? 0 : i % 2 === 0 ? 1 : -1
+      const taper = THREE.MathUtils.lerp(1.06, 0.66, s) * (0.84 + rand() * 0.34)
+      const yawOff = isTerminal
+        ? (rand() - 0.5) * 0.18
+        : side === 0
+          ? (rand() - 0.5) * 0.38
+          : side * THREE.MathUtils.lerp(0.92, 0.46, s) + (rand() - 0.5) * 0.24
+      const pitchOff = isTerminal
+        ? 0.22 + (rand() - 0.5) * 0.14
+        : side === 0
+          ? 0.26 + rand() * 0.24
+          : THREE.MathUtils.lerp(-0.18, 0.18, s) + (rand() - 0.5) * 0.3
+      const rollOff =
+        side === 0
+          ? (rand() - 0.5) * 0.34
+          : -side * (0.28 + rand() * 0.32) + (rand() - 0.5) * 0.2
+
+      pTmp.y += (rand() - 0.46) * 0.065 * baseScale
+      const w = baseScale * taper * (isTerminal ? 0.82 : 0.96)
+      const l = baseScale * taper * (isTerminal ? 0.88 : 1.05)
+      const upBias = side === 0 || isTerminal ? 1.16 : 0.88
+
+      pushFrond(
+        pTmp,
+        tTmp,
+        yawOff,
+        pitchOff,
+        rollOff,
+        w,
+        l,
+        s,
+        limb.tierT,
+        upBias
       )
-      spacer.rotation.x = Math.PI / 2
-      spacer.position.y =
-        contour.centerY + contour.halfH - 0.008 - TRUNK_PIVOT_Y
-      treeRig.add(spacer)
     }
-  })
+  }
 
-  // Brass pedestal socket crowning tier 1.
+  // Tight upturned apical leader shoots hugging the brass star ferrule cleanly.
+  for (let i = 0; i < crownBudget; i++) {
+    const u = i / Math.max(1, crownBudget - 1)
+    const angle = i * goldenAngle + (rand() - 0.5) * 0.2
+    const y =
+      THREE.MathUtils.lerp(CANOPY_TOP_Y - 0.42, CANOPY_TOP_Y - 0.03, u) -
+      TRUNK_PIVOT_Y
+    const r = THREE.MathUtils.lerp(0.11, 0.018, u)
+    pTmp.set(Math.cos(angle) * r, y, Math.sin(angle) * r)
+    tTmp.set(Math.cos(angle) * 0.48, 0.88, Math.sin(angle) * 0.48).normalize()
+    const sc = THREE.MathUtils.lerp(0.32, 0.16, u) * (0.85 + rand() * 0.3)
+    pushFrond(
+      pTmp,
+      tTmp,
+      (rand() - 0.5) * 0.24,
+      0.08 + u * 0.24,
+      (rand() - 0.5) * 0.32,
+      sc,
+      sc * 1.15,
+      0.86,
+      1,
+      1.18
+    )
+  }
+
+  const spruceTex = track(createSpruceBranchTextures(options.anisotropy))
+  const frondGeom = track(createFrondCardGeometry())
+  const snowLevels = new Float32Array(placements.length)
+  frondGeom.setAttribute(
+    'aSnowLevel',
+    new THREE.InstancedBufferAttribute(snowLevels, 1)
+  )
+
+  const foliageUniforms = {
+    uSnowMap: { value: spruceTex.snowMap },
+    uInnerWarmth: { value: 0.42 },
+  }
+
+  const foliageMat = track(
+    new THREE.MeshStandardMaterial({
+      map: spruceTex.map,
+      alphaMap: spruceTex.alphaMap,
+      normalMap: spruceTex.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      alphaTest: 0.42,
+      alphaToCoverage: options.alphaToCoverage,
+      side: THREE.DoubleSide,
+      roughness: 0.76,
+      metalness: 0.0,
+      envMapIntensity: 0.72,
+    })
+  )
+
+  foliageMat.onBeforeCompile = shader => {
+    shader.uniforms.uSnowMap = foliageUniforms.uSnowMap
+    shader.uniforms.uInnerWarmth = foliageUniforms.uInnerWarmth
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        attribute float aSnowLevel;
+        varying float vSnowLevel;
+        varying vec2 vFrondUv;
+        varying vec3 vTreeLocalPos;
+        varying vec3 vFoliageWorldNormal;
+        `
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        /* glsl */ `
+        #include <worldpos_vertex>
+        vSnowLevel = aSnowLevel;
+        vFrondUv = uv;
+        vec4 instLocal = vec4(transformed, 1.0);
+        vec3 instNorm = objectNormal;
+        #ifdef USE_INSTANCING
+          instLocal = instanceMatrix * instLocal;
+          instNorm = mat3(instanceMatrix) * instNorm;
+        #endif
+        vTreeLocalPos = instLocal.xyz;
+        vFoliageWorldNormal = normalize(mat3(modelMatrix) * instNorm);
+        `
+      )
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        uniform sampler2D uSnowMap;
+        uniform float uInnerWarmth;
+        varying float vSnowLevel;
+        varying vec2 vFrondUv;
+        varying vec3 vTreeLocalPos;
+        varying vec3 vFoliageWorldNormal;
+        `
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        float snowTex = texture2D(uSnowMap, vFrondUv).r;
+        float upFacing = gl_FrontFacing
+          ? smoothstep(-0.08, 0.68, vFoliageWorldNormal.y)
+          : 0.0;
+        float tipEase = smoothstep(0.16, 0.88, vFrondUv.y);
+        float snowAmount = smoothstep(
+          0.34,
+          0.74,
+          snowTex * vSnowLevel * (0.42 + tipEase * 0.72) * upFacing
+        );
+        vec3 snowAlbedo = mix(vec3(0.68, 0.78, 0.88), vec3(0.88, 0.92, 0.96), upFacing);
+        diffuseColor.rgb = mix(diffuseColor.rgb, snowAlbedo, snowAmount * 0.88);
+        `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `
+        #include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.9, snowAmount * 0.82);
+        `
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `
+        #include <emissivemap_fragment>
+        float normH = clamp((vTreeLocalPos.y - 0.65) / 3.6, 0.0, 1.0);
+        float radial = length(vTreeLocalPos.xz);
+        float envR = max(0.18, 1.62 * pow(1.0 - normH, 0.88));
+        float innerMask = exp(-pow(radial / (envR * 0.62), 2.1));
+        float warmWave = 0.72 + 0.28 * sin(vTreeLocalPos.y * 5.2 + atan(vTreeLocalPos.z, vTreeLocalPos.x) * 3.0);
+        vec3 innerGlow = mix(vec3(0.16, 0.13, 0.05), vec3(0.42, 0.25, 0.08), innerMask);
+        totalEmissiveRadiance += innerGlow * innerMask * warmWave * (1.0 - snowAmount * 0.7) * uInnerWarmth * 0.42;
+        `
+      )
+  }
+
+  const foliageDepthMat = track(
+    new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      alphaMap: spruceTex.alphaMap,
+      alphaTest: 0.46,
+    })
+  )
+
+  const foliageMesh = new THREE.InstancedMesh(
+    frondGeom,
+    foliageMat,
+    placements.length
+  )
+  foliageMesh.customDepthMaterial = foliageDepthMat
+  foliageMesh.castShadow = true
+  foliageMesh.receiveShadow = true
+
+  const instMatrix = new THREE.Matrix4()
+  for (let i = 0; i < placements.length; i++) {
+    const p = placements[i]!
+    instMatrix.compose(p.pos, p.quat, p.scale)
+    foliageMesh.setMatrixAt(i, instMatrix)
+    foliageMesh.setColorAt(i, p.color)
+    snowLevels[i] = p.snow
+  }
+  foliageMesh.instanceMatrix.needsUpdate = true
+  if (foliageMesh.instanceColor) foliageMesh.instanceColor.needsUpdate = true
+  treeRig.add(foliageMesh)
+
+  // Turned brass finial collar crowning the apex.
   const ferruleProfile = [
-    new THREE.Vector2(0.04, 0),
-    new THREE.Vector2(0.112, 0),
-    new THREE.Vector2(0.104, 0.035),
-    new THREE.Vector2(0.068, 0.07),
-    new THREE.Vector2(0.056, 0.14),
-    new THREE.Vector2(0.082, 0.17),
-    new THREE.Vector2(0.044, 0.21),
+    new THREE.Vector2(0.032, -0.06),
+    new THREE.Vector2(0.092, -0.02),
+    new THREE.Vector2(0.084, 0.025),
+    new THREE.Vector2(0.052, 0.068),
+    new THREE.Vector2(0.044, 0.135),
+    new THREE.Vector2(0.072, 0.168),
+    new THREE.Vector2(0.036, 0.21),
   ]
   const ferrule = new THREE.Mesh(
-    track(new THREE.LatheGeometry(ferruleProfile, 32)),
+    track(new THREE.LatheGeometry(ferruleProfile, 28)),
     brassMaterial
   )
-  ferrule.position.y = CANOPY_TOP_Y - 0.02 - TRUNK_PIVOT_Y
+  ferrule.position.y = CANOPY_TOP_Y - 0.03 - TRUNK_PIVOT_Y
   treeRig.add(ferrule)
 
-  // Faceted brass topper star.
+  // Layered shoulder-beveled brass topper star with warm filament jewel core.
   const starGroup = new THREE.Group()
   starGroup.position.y = STAR_CENTER_Y - TRUNK_PIVOT_Y
   treeRig.add(starGroup)
 
   const starMat = track(
     new THREE.MeshStandardMaterial({
-      color: '#e3be68',
-      emissive: new THREE.Color('#f4c45c'),
-      emissiveIntensity: 0.08,
-      metalness: 0.86,
-      roughness: 0.21,
+      color: '#e5c16a',
+      emissive: new THREE.Color('#f7be52'),
+      emissiveIntensity: 0.14,
+      roughnessMap: brassTextures.roughnessMap,
+      normalMap: brassTextures.normalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      metalness: 0.92,
+      roughness: 0.85,
     })
   )
-  const starMesh = new THREE.Mesh(track(createFacetedStarGeometry()), starMat)
-  starMesh.castShadow = true
-  starGroup.add(starMesh)
+  const starAssembly = new THREE.Group()
+  starGroup.add(starAssembly)
 
-  // Generous invisible touch sphere for crisp pointer raycasting on the topper star.
-  const starHitMesh = new THREE.Mesh(
-    track(new THREE.SphereGeometry(0.46, 16, 12)),
-    track(new THREE.MeshBasicMaterial({ visible: false }))
+  const primaryStar = new THREE.Mesh(
+    track(createBeveledStarGeometry(0.355, 0.142, 0.12, 0.042)),
+    starMat
   )
-  starHitMesh.userData = { hitKind: 'star' }
-  starGroup.add(starHitMesh)
+  primaryStar.castShadow = true
+  starAssembly.add(primaryStar)
+
+  const secondaryStar = new THREE.Mesh(
+    track(createBeveledStarGeometry(0.225, 0.074, 0.07, 0.025)),
+    brassMaterial
+  )
+  secondaryStar.rotation.z = Math.PI / 5
+  starAssembly.add(secondaryStar)
+
+  const jewelMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#fff2cc',
+      emissive: new THREE.Color('#ffda82'),
+      emissiveIntensity: 0.95,
+      roughness: 0.18,
+      metalness: 0.05,
+      toneMapped: false,
+    })
+  )
+  const jewelGeom = track(new THREE.OctahedronGeometry(0.068, 1))
+  const jewelFront = new THREE.Mesh(jewelGeom, jewelMat)
+  jewelFront.position.z = 0.095
+  jewelFront.scale.set(1, 1, 0.55)
+  const jewelBack = new THREE.Mesh(jewelGeom, jewelMat)
+  jewelBack.position.z = -0.095
+  jewelBack.scale.set(1, 1, 0.55)
+  starAssembly.add(jewelFront, jewelBack)
 
   const starGlowMat = track(
     new THREE.SpriteMaterial({
       map: options.glowTexture,
-      color: '#ffe29a',
+      color: '#ffdf92',
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.14,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   )
   const starGlow = new THREE.Sprite(starGlowMat)
-  starGlow.scale.setScalar(1.35)
+  starGlow.scale.setScalar(1.2)
   starGroup.add(starGlow)
 
-  const starBeaconMat = track(
-    new THREE.SpriteMaterial({
-      map: options.ringTexture,
-      color: '#f5dc99',
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  )
-  const starBeacon = new THREE.Sprite(starBeaconMat)
-  starGroup.add(starBeacon)
-
-  const starBurstMat = track(
-    new THREE.SpriteMaterial({
-      map: options.ringTexture,
-      color: '#fff3ce',
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  )
-  const starBurst = new THREE.Sprite(starBurstMat)
-  starGroup.add(starBurst)
-
-  const starLight = new THREE.PointLight('#ffdf93', 0.45, 4.4, 2)
-  starLight.position.set(0, -0.05, 0.42)
-  starGroup.add(starLight)
-
-  let sparkAge = 10
+  let sparkBoost = 0
   let noteBoost = 0
-  let glowSmoothed = 0.14
+  let glowSmoothed = 0.16
   let keyVelocity = 0
   let trunkAngle = 0
   let trunkVel = 0
@@ -696,30 +1354,32 @@ export function buildMusicTree(options: {
     root,
     treeRig,
     starGroup,
-    starHitMesh,
-    trunkHitMesh: trunkMesh,
     brassMaterial,
+    brassTextures,
+    branchTips,
+    setInnerWarmth(level) {
+      foliageUniforms.uInnerWarmth.value =
+        0.42 + THREE.MathUtils.clamp(level, 0, 1.5) * 0.45
+    },
     triggerStarSpark() {
-      sparkAge = 0
+      sparkBoost = 1.15
       noteBoost = Math.max(noteBoost, 0.85)
       keyVelocity = Math.max(keyVelocity, 1.35)
     },
     triggerNoteStarBoost() {
-      noteBoost = 0.55
+      noteBoost = 0.62
     },
     triggerTrunkNudge() {
       const dir = trunkAngle >= 0 ? -1 : 1
-      trunkVel += dir * 0.42
+      trunkVel += dir * 0.4
     },
     update(dt, elapsed, starState, reducedMotion) {
-      // Damped elastic trunk rock when tapped.
-      const stiffness = 135
-      const damping = 11.5
+      const stiffness = 132
+      const damping = 11.2
       trunkVel += (-stiffness * trunkAngle - damping * trunkVel) * dt
       trunkAngle += trunkVel * dt
       treeRig.rotation.z = reducedMotion ? 0 : trunkAngle
 
-      // Clockwork wind-up key gently turns while playing a melody.
       const targetKeyVel = starState === 'playing' && !reducedMotion ? 1.05 : 0
       keyVelocity = THREE.MathUtils.lerp(
         keyVelocity,
@@ -728,64 +1388,43 @@ export function buildMusicTree(options: {
       )
       keySpinner.rotation.x += keyVelocity * dt
 
-      // Star luminance and micro motion mapped to semantic StarState.
-      noteBoost *= Math.exp(-dt * 5.2)
-      let targetGlow = 0.14
-      if (starState === 'ready') targetGlow = 0.42
+      noteBoost *= Math.exp(-dt * 4.8)
+      sparkBoost *= Math.exp(-dt * 3.1)
+      let targetGlow = 0.16
+      if (starState === 'ready') targetGlow = 0.46
       else if (starState === 'inviting') {
-        const wave = reducedMotion ? 0.6 : 0.5 + 0.5 * Math.sin(elapsed * 2.2)
-        targetGlow = 0.56 + wave * 0.34
+        const wave = reducedMotion ? 0.65 : 0.5 + 0.5 * Math.sin(elapsed * 2.1)
+        targetGlow = 0.58 + wave * 0.42
       } else if (starState === 'playing') {
-        targetGlow = 0.92
+        targetGlow = 0.96
       }
       glowSmoothed = THREE.MathUtils.lerp(
         glowSmoothed,
         targetGlow,
-        1 - Math.exp(-dt * 5.5)
+        1 - Math.exp(-dt * 5.2)
       )
-      const totalEnergy = glowSmoothed + noteBoost * 0.48
+      const totalEnergy = glowSmoothed + noteBoost * 0.52 + sparkBoost * 0.68
 
-      starMat.emissiveIntensity = 0.08 + totalEnergy * 1.05
-      starGlowMat.opacity = Math.min(0.95, 0.12 + totalEnergy * 0.62)
-      starGlow.scale.setScalar(1.25 + totalEnergy * 0.85)
-      starLight.intensity = 0.32 + totalEnergy * 2.35
+      starMat.emissiveIntensity = 0.1 + totalEnergy * 0.82
+      jewelMat.emissiveIntensity = 0.72 + totalEnergy * 1.95
+      starGlowMat.opacity = Math.min(0.62, 0.1 + totalEnergy * 0.34)
+      starGlow.scale.setScalar(1.08 + totalEnergy * 0.66)
 
       const targetYaw =
         starState === 'playing' && !reducedMotion
-          ? Math.sin(elapsed * 1.45) * 0.28
+          ? Math.sin(elapsed * 1.45) * 0.26
           : starState === 'inviting' && !reducedMotion
             ? Math.sin(elapsed * 0.9) * 0.14
             : 0
-      starMesh.rotation.y = THREE.MathUtils.lerp(
-        starMesh.rotation.y,
+      starAssembly.rotation.y = THREE.MathUtils.lerp(
+        starAssembly.rotation.y,
         targetYaw,
         1 - Math.exp(-dt * 4.2)
       )
-      const scalePulse = reducedMotion ? 1 : 1 + noteBoost * 0.08
-      starMesh.scale.setScalar(scalePulse)
+      starAssembly.scale.setScalar(
+        reducedMotion ? 1 : 1 + noteBoost * 0.06 + sparkBoost * 0.08
+      )
 
-      // Inviting ring beacon for unopened melody gifts.
-      if (starState === 'inviting' && !reducedMotion) {
-        const cycle = (elapsed % 2.8) / 2.8
-        const eased = 1 - Math.pow(1 - cycle, 2.6)
-        starBeacon.visible = true
-        starBeacon.scale.setScalar(0.75 + eased * 1.15)
-        starBeaconMat.opacity = (1 - cycle) * 0.52
-      } else {
-        starBeacon.visible = false
-      }
-
-      // Single expanding chime ring when pressed or triggered.
-      if (sparkAge < 0.82 && !reducedMotion) {
-        sparkAge += dt
-        const t = Math.min(sparkAge / 0.82, 1)
-        const eased = 1 - Math.pow(1 - t, 3)
-        starBurst.visible = true
-        starBurst.scale.setScalar(0.72 + eased * 1.55)
-        starBurstMat.opacity = (1 - t) * 0.82
-      } else {
-        starBurst.visible = false
-      }
       const rocking =
         !reducedMotion &&
         (Math.abs(trunkAngle) > 0.0004 || Math.abs(trunkVel) > 0.002)
@@ -793,15 +1432,15 @@ export function buildMusicTree(options: {
         !reducedMotion &&
         (starState === 'playing' ||
           starState === 'inviting' ||
-          Math.abs(starMesh.rotation.y - targetYaw) > 0.002)
+          Math.abs(starAssembly.rotation.y - targetYaw) > 0.002)
       const keySpinning = Math.abs(keyVelocity) > 0.002
       const glowing =
         Math.abs(glowSmoothed - targetGlow) > 0.002 ||
         noteBoost > 0.002 ||
-        (sparkAge < 0.82 && !reducedMotion)
+        sparkBoost > 0.002
       return {
         active: rocking || starSpinning || keySpinning || glowing,
-        shadowDirty: rocking || starSpinning || keySpinning,
+        shadowDirty: rocking || keySpinning,
       }
     },
     dispose() {

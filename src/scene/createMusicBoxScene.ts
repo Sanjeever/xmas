@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildBulbs } from './buildBulbs.ts'
-import { buildSnow } from './buildSnow.ts'
+import { buildSnow, sampleSnowHeight } from './buildSnow.ts'
 import { buildSnowman } from './buildSnowman.ts'
 import { buildSnowplow } from './buildSnowplow.ts'
 import {
@@ -20,6 +20,7 @@ import {
   createGlowSpriteTexture,
   createNocturnalEnvironment,
   createSnowBumpTexture,
+  createTabletopTextures,
 } from './textures.ts'
 
 export interface SceneStateSnapshot {
@@ -208,16 +209,26 @@ export function createMusicBoxScene(
   warmRimFill.position.set(5.2, 3.8, -2.6)
   scene.add(warmRimFill)
 
-  // Grounding matte tabletop disc fading cleanly into the room fog.
+  const anisotropy = Math.min(
+    quality.anisotropyCap,
+    renderer.capabilities.getMaxAnisotropy()
+  )
+
+  // Grounding matte smoked-walnut tabletop disc fading smoothly into the nocturnal room fog.
+  const tabletopTex = createTabletopTextures(anisotropy)
   const tabletopGeom = new THREE.CircleGeometry(15, 64)
   const tabletopMat = new THREE.MeshStandardMaterial({
-    color: '#131920',
-    roughness: 0.88,
+    map: tabletopTex.map,
+    normalMap: tabletopTex.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: tabletopTex.roughnessMap,
+    roughness: 1,
     metalness: 0.04,
+    envMapIntensity: 0.65,
   })
   const tabletop = new THREE.Mesh(tabletopGeom, tabletopMat)
   tabletop.rotation.x = -Math.PI / 2
-  tabletop.position.y = PLATTER_BOTTOM_Y - 0.003
+  tabletop.position.y = PLATTER_BOTTOM_Y - 0.002
   tabletop.receiveShadow = true
   scene.add(tabletop)
 
@@ -228,7 +239,13 @@ export function createMusicBoxScene(
   const stageGroup = new THREE.Group()
   scene.add(stageGroup)
 
-  const tree = buildMusicTree({ snowBump, glowTexture, ringTexture })
+  const tree = buildMusicTree({
+    glowTexture,
+    sampleSnowHeight,
+    branchInstances: quality.branchInstances,
+    anisotropy,
+    alphaToCoverage: quality.antialias && renderer.capabilities.isWebGL2,
+  })
   stageGroup.add(tree.root)
 
   const bulbs = buildBulbs({
@@ -238,7 +255,10 @@ export function createMusicBoxScene(
     ringTexture,
   })
 
-  const snow = buildSnow({ snowBump, airFlakeCount: quality.airFlakeCount })
+  const snow = buildSnow({
+    airFlakeCount: quality.airFlakeCount,
+    anisotropy,
+  })
   stageGroup.add(snow.moundGroup)
   scene.add(snow.airGroup)
 
@@ -679,6 +699,7 @@ export function createMusicBoxScene(
       snowplow.dispose()
       tree.dispose()
       backdrop.dispose()
+      tabletopTex.dispose()
       tabletopGeom.dispose()
       tabletopMat.dispose()
       snowBump.dispose()
