@@ -14,6 +14,7 @@ const props = withDefaults(
     waiting?: boolean
     showSummary?: boolean
     interactive?: boolean
+    recording?: boolean
     variant?: 'dark' | 'paper'
   }>(),
   {
@@ -73,7 +74,7 @@ const summaryText = computed(() => {
   if (props.playing && totalMs.value >= 100) {
     return `${(clampedElapsed.value / 1000).toFixed(1)} / ${totalSec} 秒`
   }
-  if (count >= MAX_NOTES) {
+  if (props.recording && count >= MAX_NOTES) {
     return `已录满 ${MAX_NOTES} 声 · ${totalSec} 秒`
   }
   if (totalMs.value < 100) {

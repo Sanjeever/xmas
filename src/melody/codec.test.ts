@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { SONGS } from '../data/songs.ts'
 import {
   buildGiftUrl,
   clampMessage,
@@ -47,7 +48,17 @@ describe('melody codec', () => {
     assert.deepEqual(decodeMelody(token), { ok: true, gift })
   })
 
-  it('clamps excessive pause durations and trims oversized notes cleanly', () => {
+  it('preserves complete preset arrangements in gift links', () => {
+    for (const song of SONGS) {
+      const gift = { notes: song.notes, message: song.title }
+      const url = buildGiftUrl('https://example.com/xmas/', gift)
+      const token = readMelodyTokenFromHash(new URL(url).hash)
+      assert.ok(token, song.title)
+      assert.deepEqual(decodeMelody(token), { ok: true, gift }, song.title)
+    }
+  })
+
+  it('clamps excessive pause durations and trims oversized messages', () => {
     const token = encodeMelody({
       notes: [
         { note: 3, dtMs: 999 },

@@ -9,6 +9,7 @@ export const HASH_PARAM = 'm'
 
 const FLAG_HAS_MESSAGE = 0x01
 const NOTE_COUNT = 8
+const MAX_GIFT_NOTES = 255
 const SHORT_TICK_MAX = 15
 const MAX_DECODE_TICKS = MAX_DECODE_DELTA_MS / TICK_MS
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/
@@ -50,7 +51,7 @@ export function clampDeltaMs(dtMs: number): number {
 }
 
 export function encodeMelody(gift: MelodyGift): string {
-  const notes = gift.notes.slice(0, MAX_NOTES)
+  const notes = gift.notes.slice(0, MAX_GIFT_NOTES)
   if (notes.length === 0) {
     throw new RangeError('Melody must contain at least one note.')
   }
@@ -118,7 +119,7 @@ export function decodeMelody(token: string): DecodeResult {
   }
 
   const count = bytes[1]!
-  if (count < 1 || count > MAX_NOTES) {
+  if (count === 0) {
     return { ok: false, reason: 'invalid-note-count' }
   }
 

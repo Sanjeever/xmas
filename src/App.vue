@@ -673,6 +673,7 @@ onUnmounted(() => {
             :elapsed-ms="playbackElapsedMs"
             :playing="isPlaying || isPaused"
             :active-index="activePlaybackIndex"
+            :recording="!selectedSong"
             @seek="handleSeek" />
           <div class="action-bar">
             <div class="action-group">
