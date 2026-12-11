@@ -777,14 +777,14 @@ onUnmounted(() => {
 
 .dedication {
   position: absolute;
-  inset-block-start: clamp(3.6rem, 8.2dvh, 4.9rem);
+  inset-block-start: max(1.18rem, 2.8dvh);
   inset-inline: 50%;
   transform: translateX(-50%);
-  inline-size: min(calc(100% - 2.5rem), 30ch);
+  inline-size: min(44vw, 28ch);
   font-family: var(--font-display);
-  font-size: clamp(1.02rem, 2.1vw, 1.26rem);
+  font-size: clamp(1rem, 1.9vw, 1.22rem);
   font-size-adjust: from-font;
-  line-height: 1.5;
+  line-height: 1.45;
   letter-spacing: 0.03em;
   color: var(--ink-primary);
   text-align: center;
@@ -792,6 +792,13 @@ onUnmounted(() => {
   text-shadow: 0 2px 16px rgba(5, 9, 14, 0.82);
   pointer-events: none;
   z-index: 8;
+}
+
+@media (max-width: 760px) {
+  .dedication {
+    inset-block-start: clamp(5rem, 12.5dvh, 7.2rem);
+    inline-size: min(calc(100% - 2.5rem), 26ch);
+  }
 }
 
 .console {

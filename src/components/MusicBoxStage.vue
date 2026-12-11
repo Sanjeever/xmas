@@ -502,7 +502,7 @@ onUnmounted(() => {
 
 .bulb-tag {
   position: absolute;
-  inset-block-start: calc(50% + 17px);
+  inset-block-start: calc(50% + 20px);
   inset-inline-start: 50%;
   transform: translateX(-50%);
   padding: 0.08rem 0.34rem;
@@ -513,7 +513,9 @@ onUnmounted(() => {
   letter-spacing: 0.04em;
   white-space: nowrap;
   color: var(--brass-hi);
-  text-shadow: 0 1px 6px rgba(4, 8, 14, 0.95);
+  text-shadow:
+    0 1px 4px rgba(4, 8, 14, 0.98),
+    0 0 10px rgba(4, 8, 14, 0.85);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.24s ease;
