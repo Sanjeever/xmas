@@ -45,6 +45,13 @@ const giftMessage = ref('')
 const hasOpenedGift = ref(false)
 
 const isPlaying = ref(false)
+const isPaused = ref(false)
+let playbackRequest = 0
+const transportLabel = computed(() => {
+  if (isPlaying.value) return '暂停'
+  if (isPaused.value) return '继续'
+  return mode.value === 'gift' ? '再听一遍' : '重听'
+})
 const playbackElapsedMs = ref(0)
 const activePlaybackIndex = ref(-1)
 
@@ -87,6 +94,7 @@ const starState = computed<StarState>(() => {
 })
 
 const starLabel = computed(() => {
+  if (isPaused.value) return '继续播放旋律'
   if (isPlaying.value) {
     return '暂停旋律'
   }
@@ -138,7 +146,9 @@ function flashBulb(index: number) {
 }
 
 function stopPlayback() {
+  playbackRequest++
   player.stop()
+  isPaused.value = false
   isPlaying.value = false
   activePlaybackIndex.value = -1
   playbackElapsedMs.value = 0
@@ -150,13 +160,15 @@ async function startPlayback(withStarChime: boolean, leadInMs: number) {
     return
   }
   stopPlayback()
+  const request = playbackRequest
   try {
     audioError.value = ''
     await engine.ensureReady()
   } catch {
-    reportAudioFailure()
+    if (request === playbackRequest) reportAudioFailure()
     return
   }
+  if (request !== playbackRequest) return
 
   starSpark.value += 1
   if (mode.value === 'gift') {
@@ -235,9 +247,7 @@ async function handlePlayBulb(index: number) {
   }
 
   if (mode.value === 'compose') {
-    if (isPlaying.value) {
-      stopPlayback()
-    }
+    stopPlayback()
     if (recordedNotes.value.length < MAX_NOTES) {
       const now = performance.now()
       const dtMs =
@@ -261,7 +271,15 @@ async function handlePlayBulb(index: number) {
 
 async function handlePressStar() {
   if (isPlaying.value) {
-    stopPlayback()
+    player.pause()
+    isPlaying.value = false
+    isPaused.value = true
+    return
+  }
+  if (isPaused.value) {
+    player.resume()
+    isPlaying.value = true
+    isPaused.value = false
     return
   }
   if (mode.value === 'gift') {
@@ -472,7 +490,7 @@ onUnmounted(() => {
           <MelodyTrace
             :notes="giftNotes"
             :elapsed-ms="playbackElapsedMs"
-            :playing="isPlaying"
+            :playing="isPlaying || isPaused"
             :active-index="activePlaybackIndex"
             :waiting="!hasOpenedGift && !isPlaying"
             :show-summary="hasOpenedGift || isPlaying"
@@ -480,7 +498,7 @@ onUnmounted(() => {
           <p v-if="!hasOpenedGift && !isPlaying" class="whisper">点亮树顶的星</p>
           <div v-else class="controls">
             <button type="button" class="action-button" @click="handlePressStar">
-              {{ isPlaying ? '暂停' : '再听一遍' }}
+              {{ transportLabel }}
             </button>
             <button type="button" class="action-button is-primary" @click="switchToCompose">
               回寄一首
@@ -494,12 +512,12 @@ onUnmounted(() => {
             <MelodyTrace
               :notes="recordedNotes"
               :elapsed-ms="playbackElapsedMs"
-              :playing="isPlaying"
+              :playing="isPlaying || isPaused"
               :active-index="activePlaybackIndex"
             />
             <div class="controls">
               <button type="button" class="action-button" @click="handlePressStar">
-                {{ isPlaying ? '暂停' : '重听' }}
+                {{ transportLabel }}
               </button>
               <button type="button" class="action-button" @click="undoLastNote">撤回</button>
               <button type="button" class="action-button" @click="clearRecording">清空</button>
