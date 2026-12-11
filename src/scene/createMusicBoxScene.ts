@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createBloomPipeline } from './bloom.ts'
 import { buildBulbs } from './buildBulbs.ts'
 import { buildSnow, sampleSnowHeight } from './buildSnow.ts'
 import { buildSnowman } from './buildSnowman.ts'
@@ -16,7 +17,6 @@ import {
   type QualityProfile,
 } from './quality.ts'
 import {
-  createChimeRingTexture,
   createGlowSpriteTexture,
   createNocturnalEnvironment,
   createSnowBumpTexture,
@@ -87,18 +87,20 @@ function createRoomBackdrop(): {
   uniforms: {
     uResolution: { value: THREE.Vector2 }
     uWarmth: { value: number }
+    uDitherAmp: { value: number }
   }
   dispose: () => void
 } {
   const uniforms = {
     uResolution: { value: new THREE.Vector2(1, 1) },
     uWarmth: { value: 1 },
+    uDitherAmp: { value: 0 },
   }
   const geometry = new THREE.SphereGeometry(34, 28, 18)
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    toneMapped: false,
+    toneMapped: true,
     fog: false,
     uniforms,
     vertexShader: /* glsl */ `
@@ -110,6 +112,7 @@ function createRoomBackdrop(): {
     fragmentShader: /* glsl */ `
       uniform vec2 uResolution;
       uniform float uWarmth;
+      uniform float uDitherAmp;
 
       float interleavedNoise(vec2 p) {
         return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
@@ -119,25 +122,28 @@ function createRoomBackdrop(): {
         vec2 uv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
         float yDown = 1.0 - uv.y;
 
-        vec3 zenith = vec3(0.039, 0.062, 0.090);
-        vec3 mid = vec3(0.070, 0.106, 0.148);
-        vec3 horizon = vec3(0.102, 0.140, 0.182);
-        vec3 edge = vec3(0.028, 0.044, 0.066);
+        // Authored in linear radiance so OutputPass (bloom tiers) and direct canvas output match.
+        vec3 zenith = vec3(0.0032, 0.0060, 0.0108);
+        vec3 mid = vec3(0.0074, 0.0138, 0.0245);
+        vec3 horizon = vec3(0.0135, 0.0222, 0.0345);
+        vec3 edge = vec3(0.0018, 0.0035, 0.0066);
 
         vec3 col = yDown < 0.56
           ? mix(zenith, mid, smoothstep(0.0, 0.56, yDown))
           : mix(mid, horizon, smoothstep(0.56, 1.0, yDown));
 
         vec2 warmDelta = (uv - vec2(0.5, 0.54)) / vec2(0.46, 0.38);
-        float warmGlow = exp(-dot(warmDelta, warmDelta) * 2.15) * 0.088 * uWarmth;
-        col += vec3(0.84, 0.65, 0.36) * warmGlow;
+        float warmGlow = exp(-dot(warmDelta, warmDelta) * 2.15) * 0.022 * uWarmth;
+        col += vec3(0.95, 0.62, 0.24) * warmGlow;
 
         vec2 vigDelta = (uv - vec2(0.5, 0.48)) / vec2(0.86, 0.78);
         float vig = smoothstep(0.42, 1.18, length(vigDelta));
         col = mix(col, edge, vig * 0.88);
 
-        float dither = (interleavedNoise(gl_FragCoord.xy) - 0.5) * (1.6 / 255.0);
-        gl_FragColor = vec4(col + dither, 1.0);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb += (interleavedNoise(gl_FragCoord.xy) - 0.5) * uDitherAmp;
       }
     `,
   })
@@ -234,7 +240,6 @@ export function createMusicBoxScene(
 
   const snowBump = createSnowBumpTexture(42)
   const glowTexture = createGlowSpriteTexture()
-  const ringTexture = createChimeRingTexture()
 
   const stageGroup = new THREE.Group()
   scene.add(stageGroup)
@@ -248,11 +253,14 @@ export function createMusicBoxScene(
   })
   stageGroup.add(tree.root)
 
+  const bloom = createBloomPipeline(renderer, scene, camera)
+
   const bulbs = buildBulbs({
     treeRig: tree.treeRig,
     brassMaterial: tree.brassMaterial,
     glowTexture,
-    ringTexture,
+    fairyLightCount: quality.fairyLightCount,
+    bloomActive: quality.bloomEnabled,
   })
 
   const snow = buildSnow({
@@ -320,6 +328,9 @@ export function createMusicBoxScene(
       viewportW * activeDpr,
       viewportH * activeDpr
     )
+    bloom.configure(viewportW, viewportH, activeDpr, quality)
+    backdrop.uniforms.uDitherAmp.value = bloom.isEnabled() ? 0 : 1.4 / 255
+    bulbs.setBloomActive(bloom.isEnabled())
     bulbs.setPixelRatio(activeDpr)
     snow.setPixelRatio(activeDpr)
   }
@@ -474,12 +485,16 @@ export function createMusicBoxScene(
       state.starState,
       state.reducedMotion
     )
+    const allowAmbient = !state.snowPaused && !state.reducedMotion
     const bulbsStep = bulbs.update(
       dt,
       elapsed,
       state.idleHint,
+      allowAmbient,
       state.reducedMotion
     )
+    tree.setInnerWarmth(bulbsStep.totalGlow)
+    snow.setTreeGlow(bulbsStep.totalGlow)
     const snowActive = snow.update(
       dt,
       elapsed,
@@ -510,7 +525,7 @@ export function createMusicBoxScene(
       shadowDirty = false
     }
 
-    renderer.render(scene, camera)
+    bloom.render()
 
     for (let i = 0; i < bulbs.orbAnchors.length; i++) {
       bulbNdcX[i] = projectObject(
@@ -693,6 +708,7 @@ export function createMusicBoxScene(
       document.removeEventListener('visibilitychange', handleVisibility)
       canvas.removeEventListener('webglcontextlost', handleContextLost)
       canvas.removeEventListener('webglcontextrestored', handleContextRestored)
+      bloom.dispose()
       bulbs.dispose()
       snow.dispose()
       snowman.dispose()
@@ -704,7 +720,6 @@ export function createMusicBoxScene(
       tabletopMat.dispose()
       snowBump.dispose()
       glowTexture.dispose()
-      ringTexture.dispose()
       environment.dispose()
       renderer.dispose()
     },
