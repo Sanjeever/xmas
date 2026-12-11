@@ -1,20 +1,114 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { BellAudioEngine } from '@/audio/engine.ts'
-import MusicTree from '@/components/MusicTree.vue'
+import { createMelodyPlayer } from '@/audio/playback.ts'
+import MelodyTrace from '@/components/MelodyTrace.vue'
+import MusicTree, { type StarState } from '@/components/MusicTree.vue'
+import ShareDialog from '@/components/ShareDialog.vue'
 import SnowfallLayer from '@/components/SnowfallLayer.vue'
 import { BULBS, KEY_TO_BULB_INDEX } from '@/data/tree.ts'
+import {
+  buildGiftUrl,
+  clampDeltaMs,
+  decodeMelody,
+  getNoteOffsets,
+  MAX_NOTES,
+  readMelodyTokenFromHash,
+  type MelodyNote,
+} from '@/melody/codec.ts'
+
+type ViewMode = 'compose' | 'gift' | 'broken'
 
 const BULB_GLOW_MS = 640
+const COMPOSE_LEAD_IN_MS = 100
+const GIFT_LEAD_IN_MS = 520
 
 const engine = new BellAudioEngine()
+
+const mode = ref<ViewMode>('compose')
 const snowPaused = ref(false)
 const audioError = ref('')
+const shareOpen = ref(false)
+
+const recordedNotes = ref<MelodyNote[]>([])
+const draftMessage = ref('')
+let lastRecordedAt: number | null = null
+
+const giftNotes = ref<MelodyNote[]>([])
+const giftMessage = ref('')
+const hasOpenedGift = ref(false)
+
+const isPlaying = ref(false)
+const playbackElapsedMs = ref(0)
+const activePlaybackIndex = ref(-1)
+
 const starSpark = ref(0)
 const litBulbs = ref<boolean[]>(BULBS.map(() => false))
 const pulseCounts = ref<number[]>(BULBS.map(() => 0))
-
 const glowTimers: Array<number | undefined> = BULBS.map(() => undefined)
+
+const activeNotes = computed(() => (mode.value === 'gift' ? giftNotes.value : recordedNotes.value))
+const activeDurationMs = computed(() => getNoteOffsets(activeNotes.value).totalMs)
+
+const shareUrl = computed(() => {
+  if (recordedNotes.value.length === 0) {
+    return ''
+  }
+  return buildGiftUrl(window.location.href, {
+    notes: recordedNotes.value,
+    message: draftMessage.value,
+  })
+})
+
+const starState = computed<StarState>(() => {
+  if (isPlaying.value) {
+    return 'playing'
+  }
+  if (mode.value === 'gift') {
+    return hasOpenedGift.value ? 'ready' : 'inviting'
+  }
+  if (mode.value === 'compose' && recordedNotes.value.length > 0) {
+    return 'ready'
+  }
+  return 'idle'
+})
+
+const starLabel = computed(() => {
+  if (isPlaying.value) {
+    return '暂停旋律'
+  }
+  if (mode.value === 'gift') {
+    return hasOpenedGift.value ? '再听一遍旋律' : '点亮树顶的星，听听这段旋律'
+  }
+  if (recordedNotes.value.length > 0) {
+    return '回放刚才弹过的旋律'
+  }
+  return '拨响树顶的星'
+})
+
+const player = createMelodyPlayer({
+  onNote(index, note) {
+    activePlaybackIndex.value = index
+    const bulb = BULBS[note]
+    if (!bulb) {
+      return
+    }
+    flashBulb(note)
+    void engine.playBell(bulb.index, bulb.pan).catch(reportAudioFailure)
+  },
+  onProgress(elapsedMs) {
+    playbackElapsedMs.value = elapsedMs
+  },
+  onComplete() {
+    isPlaying.value = false
+    activePlaybackIndex.value = -1
+    playbackElapsedMs.value = 0
+  },
+})
+
+function reportAudioFailure() {
+  audioError.value = '铃声引擎未能启动，请检查浏览器音频权限或 WebAssembly 支持。'
+}
 
 function flashBulb(index: number) {
   const previous = glowTimers[index]
@@ -29,32 +123,160 @@ function flashBulb(index: number) {
   }, BULB_GLOW_MS)
 }
 
+function stopPlayback() {
+  player.stop()
+  isPlaying.value = false
+  activePlaybackIndex.value = -1
+  playbackElapsedMs.value = 0
+}
+
+async function startPlayback(withStarChime: boolean, leadInMs: number) {
+  const notes = activeNotes.value
+  if (notes.length === 0) {
+    return
+  }
+  stopPlayback()
+  try {
+    audioError.value = ''
+    await engine.ensureReady()
+  } catch {
+    reportAudioFailure()
+    return
+  }
+
+  starSpark.value += 1
+  if (mode.value === 'gift') {
+    hasOpenedGift.value = true
+  }
+  if (withStarChime) {
+    void engine.playStar().catch(reportAudioFailure)
+  }
+  isPlaying.value = true
+  activePlaybackIndex.value = -1
+  playbackElapsedMs.value = 0
+  player.start(notes, leadInMs)
+}
+
 async function handlePlayBulb(index: number) {
   const bulb = BULBS[index]
   if (!bulb) {
     return
   }
+
+  if (mode.value === 'compose') {
+    if (isPlaying.value) {
+      stopPlayback()
+    }
+    if (recordedNotes.value.length < MAX_NOTES) {
+      const now = performance.now()
+      const dtMs =
+        recordedNotes.value.length === 0 || lastRecordedAt === null
+          ? 0
+          : clampDeltaMs(now - lastRecordedAt)
+      lastRecordedAt = now
+      recordedNotes.value = [...recordedNotes.value, { note: index, dtMs }]
+    }
+  }
+
   flashBulb(index)
   try {
     audioError.value = ''
     await engine.playBell(bulb.index, bulb.pan)
   } catch {
-    audioError.value = '铃声引擎未能启动，请检查浏览器音频权限或 WebAssembly 支持。'
+    reportAudioFailure()
   }
 }
 
 async function handlePressStar() {
+  if (isPlaying.value) {
+    stopPlayback()
+    return
+  }
+  if (mode.value === 'gift') {
+    await startPlayback(true, GIFT_LEAD_IN_MS)
+    return
+  }
+  if (mode.value === 'compose' && recordedNotes.value.length > 0) {
+    await startPlayback(false, COMPOSE_LEAD_IN_MS)
+    return
+  }
   starSpark.value += 1
   try {
     audioError.value = ''
     await engine.playStar()
   } catch {
-    audioError.value = '铃声引擎未能启动，请检查浏览器音频权限或 WebAssembly 支持。'
+    reportAudioFailure()
   }
 }
 
+function undoLastNote() {
+  if (recordedNotes.value.length === 0) {
+    return
+  }
+  stopPlayback()
+  recordedNotes.value = recordedNotes.value.slice(0, -1)
+  lastRecordedAt = recordedNotes.value.length > 0 ? performance.now() : null
+}
+
+function clearRecording() {
+  stopPlayback()
+  recordedNotes.value = []
+  draftMessage.value = ''
+  lastRecordedAt = null
+}
+
+function switchToCompose() {
+  stopPlayback()
+  shareOpen.value = false
+  giftNotes.value = []
+  giftMessage.value = ''
+  hasOpenedGift.value = false
+  recordedNotes.value = []
+  draftMessage.value = ''
+  lastRecordedAt = null
+  mode.value = 'compose'
+
+  if (window.location.hash) {
+    const cleanUrl = `${window.location.pathname}${window.location.search}`
+    window.history.pushState(null, '', cleanUrl)
+  }
+}
+
+function syncFromHash() {
+  stopPlayback()
+  shareOpen.value = false
+  const token = readMelodyTokenFromHash(window.location.hash)
+  if (token === null) {
+    mode.value = 'compose'
+    giftNotes.value = []
+    giftMessage.value = ''
+    hasOpenedGift.value = false
+    return
+  }
+  const result = decodeMelody(token)
+  if (!result.ok) {
+    mode.value = 'broken'
+    giftNotes.value = []
+    giftMessage.value = ''
+    hasOpenedGift.value = false
+    return
+  }
+  mode.value = 'gift'
+  giftNotes.value = result.gift.notes
+  giftMessage.value = result.gift.message
+  hasOpenedGift.value = false
+}
+
+function openShareDialog() {
+  if (recordedNotes.value.length === 0) {
+    return
+  }
+  stopPlayback()
+  shareOpen.value = true
+}
+
 function handleKeyDown(event: KeyboardEvent) {
-  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+  if (shareOpen.value || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
     return
   }
   const target = event.target as HTMLElement | null
@@ -69,11 +291,17 @@ function handleKeyDown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  syncFromHash()
   engine.preload()
+  window.addEventListener('hashchange', syncFromHash)
+  window.addEventListener('popstate', syncFromHash)
   window.addEventListener('keydown', handleKeyDown)
 })
 
 onUnmounted(() => {
+  stopPlayback()
+  window.removeEventListener('hashchange', syncFromHash)
+  window.removeEventListener('popstate', syncFromHash)
   window.removeEventListener('keydown', handleKeyDown)
   for (const timer of glowTimers) {
     if (timer !== undefined) {
@@ -94,6 +322,14 @@ onUnmounted(() => {
         <span class="brand-year">2026</span>
       </div>
       <div class="topbar-actions">
+        <button
+          v-if="mode === 'gift' && !hasOpenedGift && !isPlaying"
+          type="button"
+          class="quiet-link"
+          @click="switchToCompose"
+        >
+          我来弹一首
+        </button>
         <button
           type="button"
           class="icon-button"
@@ -119,20 +355,73 @@ onUnmounted(() => {
     </header>
 
     <main class="stage">
+      <p v-if="mode === 'gift' && giftMessage" class="dedication">{{ giftMessage }}</p>
+
       <div class="tree-frame">
         <MusicTree
           :lit-bulbs="litBulbs"
           :pulse-counts="pulseCounts"
-          star-state="idle"
-          star-label="拨响树顶的星"
+          :star-state="starState"
+          :star-label="starLabel"
           :star-spark="starSpark"
+          :dim-labels="mode === 'gift'"
           @play-bulb="handlePlayBulb"
           @press-star="handlePressStar"
         />
       </div>
 
-      <section class="console" aria-label="演奏状态">
-        <p class="whisper">轻点树上的灯，弹一小段旋律</p>
+      <section class="console" aria-label="旋律控制">
+        <template v-if="mode === 'broken'">
+          <p class="whisper">这段旋律走散了</p>
+          <div class="controls">
+            <button type="button" class="action-button is-primary" @click="switchToCompose">
+              弹一首新的
+            </button>
+          </div>
+        </template>
+
+        <template v-else-if="mode === 'gift'">
+          <MelodyTrace
+            :notes="giftNotes"
+            :elapsed-ms="playbackElapsedMs"
+            :playing="isPlaying"
+            :active-index="activePlaybackIndex"
+            :waiting="!hasOpenedGift && !isPlaying"
+            :show-summary="hasOpenedGift || isPlaying"
+          />
+          <p v-if="!hasOpenedGift && !isPlaying" class="whisper">点亮树顶的星</p>
+          <div v-else class="controls">
+            <button type="button" class="action-button" @click="handlePressStar">
+              {{ isPlaying ? '暂停' : '再听一遍' }}
+            </button>
+            <button type="button" class="action-button is-primary" @click="switchToCompose">
+              回寄一首
+            </button>
+          </div>
+        </template>
+
+        <template v-else>
+          <p v-if="recordedNotes.length === 0" class="whisper">轻点树上的灯，弹一小段旋律</p>
+          <template v-else>
+            <MelodyTrace
+              :notes="recordedNotes"
+              :elapsed-ms="playbackElapsedMs"
+              :playing="isPlaying"
+              :active-index="activePlaybackIndex"
+            />
+            <div class="controls">
+              <button type="button" class="action-button" @click="handlePressStar">
+                {{ isPlaying ? '暂停' : '重听' }}
+              </button>
+              <button type="button" class="action-button" @click="undoLastNote">撤回</button>
+              <button type="button" class="action-button" @click="clearRecording">清空</button>
+              <button type="button" class="action-button is-primary" @click="openShareDialog">
+                寄给朋友
+              </button>
+            </div>
+          </template>
+        </template>
+
         <p v-if="audioError" class="error-note" role="alert">{{ audioError }}</p>
       </section>
     </main>
@@ -149,6 +438,16 @@ onUnmounted(() => {
         />
       </svg>
     </div>
+
+    <ShareDialog
+      :open="shareOpen"
+      :share-url="shareUrl"
+      :message="draftMessage"
+      :note-count="recordedNotes.length"
+      :total-ms="activeDurationMs"
+      @close="shareOpen = false"
+      @update:message="draftMessage = $event"
+    />
   </div>
 </template>
 
@@ -168,7 +467,7 @@ onUnmounted(() => {
   justify-content: space-between;
   inline-size: min(100%, var(--stage-max-width));
   margin-inline: auto;
-  padding: 1.25rem 1.5rem 0;
+  padding: 1.15rem 1.5rem 0;
   z-index: 10;
 }
 
@@ -197,6 +496,26 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.625rem;
+}
+
+.quiet-link {
+  min-block-size: 38px;
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--surface-border);
+  background: var(--surface-control);
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.quiet-link:hover {
+  background: var(--surface-control-hover);
+  border-color: var(--surface-border-hover);
+  color: var(--ink-primary);
 }
 
 .icon-button {
@@ -231,11 +550,21 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.35rem;
+  gap: 1.05rem;
   inline-size: min(100%, var(--stage-max-width));
   margin-inline: auto;
-  padding: 0.75rem 1.25rem 2.25rem;
+  padding: 0.5rem 1.25rem 2rem;
   z-index: 6;
+}
+
+.dedication {
+  max-inline-size: min(90%, 30ch);
+  font-family: var(--font-display);
+  font-size: clamp(1.05rem, 2.2vw, 1.3rem);
+  line-height: 1.5;
+  color: var(--ink-primary);
+  text-align: center;
+  text-wrap: balance;
 }
 
 .tree-frame {
@@ -249,9 +578,9 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
-  inline-size: min(100%, 440px);
-  min-block-size: 4.75rem;
+  gap: 0.8rem;
+  inline-size: min(100%, 460px);
+  min-block-size: 5.5rem;
 }
 
 .whisper {
@@ -259,6 +588,51 @@ onUnmounted(() => {
   font-size: 0.975rem;
   color: var(--ink-muted);
   text-align: center;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+}
+
+.action-button {
+  min-block-size: 38px;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--surface-border);
+  background: var(--surface-control);
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.14s ease;
+}
+
+.action-button:hover {
+  background: var(--surface-control-hover);
+  border-color: var(--surface-border-hover);
+}
+
+.action-button:active {
+  background: var(--surface-control-active);
+  transform: scale(0.97);
+}
+
+.action-button.is-primary {
+  border-color: var(--brass-edge);
+  background: var(--brass);
+  color: var(--ink-on-brass);
+  font-weight: 600;
+  padding-inline: 1.15rem;
+}
+
+.action-button.is-primary:hover {
+  background: var(--brass-bright);
 }
 
 .error-note {

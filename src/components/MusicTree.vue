@@ -184,7 +184,7 @@ function onBulbClick(event: MouseEvent, index: number) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  inline-size: min(360px, 86cqi, calc((100dvh - 220px) * 0.675));
+  inline-size: min(360px, 86cqi, calc((100dvh - 252px) * 0.675));
   min-inline-size: 230px;
   aspect-ratio: 360 / 530;
   user-select: none;
