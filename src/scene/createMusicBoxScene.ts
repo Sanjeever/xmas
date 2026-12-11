@@ -78,7 +78,7 @@ const MAX_YAW_VELOCITY = 5.5
 const CAMERA_FOV_DEG = 34
 const TARGET_X = 0.08
 const TARGET_Y = 1.72
-const BACK_FACING_DOT = -0.18
+const BACK_FACING_DOT = 0.05
 const TWO_PI = Math.PI * 2
 
 function createRoomBackdrop(): {
@@ -122,22 +122,22 @@ function createRoomBackdrop(): {
         float yDown = 1.0 - uv.y;
 
         // Authored in linear radiance so OutputPass (bloom tiers) and direct canvas output match.
-        vec3 zenith = vec3(0.0032, 0.0060, 0.0108);
-        vec3 mid = vec3(0.0074, 0.0138, 0.0245);
-        vec3 horizon = vec3(0.0135, 0.0222, 0.0345);
-        vec3 edge = vec3(0.0018, 0.0035, 0.0066);
+        vec3 zenith = vec3(0.0058, 0.0102, 0.0176);
+        vec3 mid = vec3(0.0124, 0.0218, 0.0362);
+        vec3 horizon = vec3(0.0215, 0.0332, 0.0495);
+        vec3 edge = vec3(0.0032, 0.0058, 0.0102);
 
         vec3 col = yDown < 0.56
           ? mix(zenith, mid, smoothstep(0.0, 0.56, yDown))
           : mix(mid, horizon, smoothstep(0.56, 1.0, yDown));
 
-        vec2 warmDelta = (uv - vec2(0.5, 0.54)) / vec2(0.46, 0.38);
-        float warmGlow = exp(-dot(warmDelta, warmDelta) * 2.15) * 0.022 * uWarmth;
-        col += vec3(0.95, 0.62, 0.24) * warmGlow;
+        vec2 warmDelta = (uv - vec2(0.5, 0.53)) / vec2(0.48, 0.4);
+        float warmGlow = exp(-dot(warmDelta, warmDelta) * 1.95) * 0.036 * uWarmth;
+        col += vec3(0.95, 0.64, 0.26) * warmGlow;
 
-        vec2 vigDelta = (uv - vec2(0.5, 0.48)) / vec2(0.86, 0.78);
-        float vig = smoothstep(0.42, 1.18, length(vigDelta));
-        col = mix(col, edge, vig * 0.88);
+        vec2 vigDelta = (uv - vec2(0.5, 0.48)) / vec2(0.88, 0.8);
+        float vig = smoothstep(0.38, 1.15, length(vigDelta));
+        col = mix(col, edge, vig * 0.86);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -219,22 +219,60 @@ export function createMusicBoxScene(
     renderer.capabilities.getMaxAnisotropy()
   )
 
-  // Grounding matte smoked-walnut tabletop disc fading smoothly into the nocturnal room fog.
+  // Softly vignetted dark tabletop pool that grounds the brass feet without a hard horizon edge.
   const tabletopTex = createTabletopTextures(anisotropy)
-  const tabletopGeom = new THREE.CircleGeometry(15, 64)
+  const tabletopGeom = new THREE.CircleGeometry(6.8, 56)
   const tabletopMat = new THREE.MeshStandardMaterial({
+    color: '#8f9aa6',
     map: tabletopTex.map,
     normalMap: tabletopTex.normalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
+    normalScale: new THREE.Vector2(0.14, 0.14),
     roughnessMap: tabletopTex.roughnessMap,
     roughness: 1,
-    metalness: 0.04,
-    envMapIntensity: 0.65,
+    metalness: 0.02,
+    envMapIntensity: 0.32,
+    transparent: true,
+    depthWrite: false,
   })
+  tabletopMat.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        varying vec2 vTableXZ;
+        `
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        /* glsl */ `
+        #include <worldpos_vertex>
+        vTableXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
+        `
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        varying vec2 vTableXZ;
+        `
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        /* glsl */ `
+        float tRad = length(vTableXZ);
+        float tFade = 1.0 - smoothstep(2.6, 6.6, tRad);
+        gl_FragColor.a *= tFade * tFade;
+        #include <dithering_fragment>
+        `
+      )
+  }
   const tabletop = new THREE.Mesh(tabletopGeom, tabletopMat)
   tabletop.rotation.x = -Math.PI / 2
   tabletop.position.y = PLATTER_BOTTOM_Y - 0.002
   tabletop.receiveShadow = true
+  tabletop.renderOrder = -2
   scene.add(tabletop)
 
   const glowTexture = createGlowSpriteTexture()
@@ -247,7 +285,7 @@ export function createMusicBoxScene(
     sampleSnowHeight,
     branchInstances: quality.branchInstances,
     anisotropy,
-    alphaToCoverage: quality.antialias && renderer.capabilities.isWebGL2,
+    alphaToCoverage: quality.tier === 'high' && renderer.capabilities.isWebGL2,
   })
   stageGroup.add(tree.root)
 

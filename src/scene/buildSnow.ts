@@ -271,7 +271,7 @@ export function buildSnow(options: {
           float coneWidth = 0.14 + max(0.0, fwd) * 0.44;
           float fwdMask = smoothstep(-0.04, 0.14, fwd) * (1.0 - smoothstep(0.32, 1.08, fwd));
           float latMask = exp(-pow(lat / coneWidth, 2.0) * 1.9);
-          totalEmissiveRadiance += vec3(0.56, 0.42, 0.20) * fwdMask * latMask * uHeadlampStrength * 0.72;
+          totalEmissiveRadiance += vec3(0.68, 0.50, 0.22) * fwdMask * latMask * uHeadlampStrength * 1.05;
         }
 
         // View-dependent ice-crystal micro-sparkles across two spatial octaves.

@@ -980,10 +980,9 @@ export function createKnitFabricTextures(
   for (let y = 0; y < size; y++) {
     const v = y / size
     const stripeBand =
-      Math.abs(v - 0.22) < 0.055 ||
-      Math.abs(v - 0.78) < 0.055 ||
-      Math.abs(v - 0.295) < 0.014 ||
-      Math.abs(v - 0.705) < 0.014
+      Math.abs(v - 0.5) < 0.055 ||
+      Math.abs(v - 0.39) < 0.015 ||
+      Math.abs(v - 0.61) < 0.015
     const rgb = stripeBand ? stripe : base
 
     for (let x = 0; x < size; x++) {

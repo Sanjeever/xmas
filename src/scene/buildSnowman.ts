@@ -8,9 +8,9 @@ import {
   type SurfaceDetailTextures,
 } from './textures.ts'
 
-// Seated on the front-right snow shelf with generous clearance inside the r = 1.77 plow lane.
-const SNOWMAN_X = 1.04
-const SNOWMAN_Z = 0.78
+// Seated on the front-right snow shelf clear of both lower spruce boughs and the r = 1.77 plow lane.
+const SNOWMAN_X = 0.96
+const SNOWMAN_Z = 0.98
 
 export interface BuiltSnowman {
   root: THREE.Group
@@ -345,7 +345,7 @@ export function buildSnowman(options: {
 
   const cuff = new THREE.Mesh(
     track(new THREE.TorusGeometry(0.158, 0.034, 12, 30)),
-    creamWoolMat
+    knitMat
   )
   cuff.rotation.x = Math.PI / 2
   cuff.scale.set(1.05, 0.97, 1.05)

@@ -358,7 +358,7 @@ export function buildBulbs(options: {
           float gNdotV = clamp(abs(dot(gNorm, gView)), 0.0, 1.0);
           float gRim = pow(1.0 - gNdotV, 2.5);
           diffuseColor.rgb = mix(diffuseColor.rgb, uDeepColor, gRim * 0.72);
-          diffuseColor.a = clamp(mix(0.76 - uEnergy * 0.16, 0.96, gRim), 0.56, 0.96);
+          diffuseColor.a = clamp(mix(0.84 - uEnergy * 0.1, 0.97, gRim), 0.72, 0.97);
           `
         )
         .replace(
@@ -596,6 +596,7 @@ export function buildBulbs(options: {
     })
   )
   const fairyMesh = new THREE.InstancedMesh(fairyGeom, fairyMat, fairyCount)
+  const fairyHaloPositions = new Float32Array(fairyCount * 3)
   const fairyMatrix = new THREE.Matrix4()
   const fairyQuat = new THREE.Quaternion()
   const fairyScale = new THREE.Vector3()
@@ -614,6 +615,9 @@ export function buildBulbs(options: {
       fairyPos.z += (fairyPos.z / radial) * nudge
     }
     fairyPos.y += (rand() - 0.5) * 0.035
+    fairyHaloPositions[i * 3] = fairyPos.x
+    fairyHaloPositions[i * 3 + 1] = fairyPos.y
+    fairyHaloPositions[i * 3 + 2] = fairyPos.z
     const s = 0.78 + rand() * 0.46
     fairyScale.set(s, s * 1.12, s)
     fairyMatrix.compose(fairyPos, fairyQuat, fairyScale)
@@ -622,6 +626,58 @@ export function buildBulbs(options: {
   }
   fairyMesh.instanceMatrix.needsUpdate = true
   group.add(fairyMesh)
+
+  // Single-draw-call soft optical halo behind each fairy bead on direct-rendered tiers.
+  const fairyHaloGeom = track(new THREE.BufferGeometry())
+  fairyHaloGeom.setAttribute(
+    'position',
+    new THREE.BufferAttribute(fairyHaloPositions, 3)
+  )
+  fairyHaloGeom.setAttribute(
+    'aPhase',
+    new THREE.BufferAttribute(fairyPhases, 1)
+  )
+  const fairyHaloUniforms = {
+    uTime: { value: 0 },
+    uPixelRatio: { value: 1 },
+    uOpacity: { value: bloomEnabled ? 0.14 : 0.64 },
+  }
+  const fairyHaloMat = track(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: fairyHaloUniforms,
+      vertexShader: /* glsl */ `
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying float vTwinkle;
+        void main() {
+          float waveA = 0.5 + 0.5 * sin(uTime * 1.45 + aPhase);
+          float waveB = 0.5 + 0.5 * sin(uTime * 2.9 - aPhase * 1.7);
+          vTwinkle = 0.58 + waveA * 0.3 + pow(waveB, 3.0) * 0.45;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = (14.0 + vTwinkle * 8.0) * uPixelRatio * (11.0 / max(1.5, -mv.z));
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        varying float vTwinkle;
+        void main() {
+          vec2 uv = (gl_PointCoord - 0.5) * 2.0;
+          float r2 = dot(uv, uv);
+          if (r2 > 1.0) discard;
+          float falloff = exp(-r2 * 5.6) * (1.0 - r2);
+          float alpha = falloff * vTwinkle * uOpacity;
+          gl_FragColor = vec4(vec3(1.0, 0.80, 0.44) * alpha, alpha);
+        }
+      `,
+    })
+  )
+  const fairyHalos = new THREE.Points(fairyHaloGeom, fairyHaloMat)
+  group.add(fairyHalos)
 
   // Smaller decorative matte and brushed-metal filler baubles completing the 360° silhouette.
   const mattePalette = ['#7d2326', '#214c5e', '#b9a68a', '#6d3145']
@@ -839,9 +895,11 @@ export function buildBulbs(options: {
     },
     setPixelRatio(dpr) {
       moteMat.uniforms.uPixelRatio!.value = dpr
+      fairyHaloUniforms.uPixelRatio.value = dpr
     },
     setBloomActive(enabled) {
       bloomEnabled = enabled
+      fairyHaloUniforms.uOpacity.value = enabled ? 0.14 : 0.64
     },
     triggerBulb(index, velocity = 0.9) {
       const bulb = runtimes[index]
@@ -881,7 +939,7 @@ export function buildBulbs(options: {
       let anySwing = false
       let anyPulse = false
 
-      const haloGain = bloomEnabled ? 0.44 : 0.92
+      const haloGain = bloomEnabled ? 0.44 : 0.98
 
       for (const bulb of runtimes) {
         const targetHover = bulb.index === hoveredIndex ? 1 : 0
@@ -970,6 +1028,7 @@ export function buildBulbs(options: {
 
       fairyUniforms.uTime.value = reducedMotion ? 0 : ambientClock
       fairyUniforms.uBoost.value = 1 + Math.min(0.45, totalGlow * 0.18)
+      fairyHaloUniforms.uTime.value = reducedMotion ? 0 : ambientClock
       wireUniforms.uBaseGlow.value = 0.05 + Math.min(0.32, totalGlow * 0.14)
 
       for (let i = 0; i < MAX_WIRE_PULSES; i++) {
@@ -1046,7 +1105,7 @@ export function buildBulbs(options: {
 
       return {
         active: anyEnergy || anySwing || anyPulse || anyMote || allowAmbient,
-        shadowDirty: anySwing,
+        shadowDirty: false,
         totalGlow,
       }
     },

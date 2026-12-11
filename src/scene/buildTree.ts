@@ -10,8 +10,8 @@ import {
 } from './textures.ts'
 
 export const CANOPY_SCALE = 1 / 112
-export const CANOPY_BOTTOM_Y = 0.84
-export const CANOPY_TOP_Y = 4.46
+export const CANOPY_BOTTOM_Y = 1.12
+export const CANOPY_TOP_Y = 4.52
 export const CANOPY_SPAN_Y = CANOPY_TOP_Y - CANOPY_BOTTOM_Y
 export const PLATTER_TOP_Y = 0
 export const PLATTER_BOTTOM_Y = -0.62
@@ -51,8 +51,8 @@ export function sampleCanopyRadiusAt(y: number, margin = 0): number {
   if (y < CANOPY_BOTTOM_Y - 0.18 || y > CANOPY_TOP_Y + 0.1) {
     return 0.16 + margin
   }
-  const cone = 1.66 * Math.pow(1 - t, 0.88) + 0.08 * Math.sin(t * Math.PI)
-  const whorl = 1 + 0.075 * Math.sin(t * 9 * Math.PI * 2) * (1 - t * 0.45)
+  const cone = 1.56 * Math.pow(1 - t, 0.86) + 0.08 * Math.sin(t * Math.PI)
+  const whorl = 1 + 0.08 * Math.sin(t * 9 * Math.PI * 2) * (1 - t * 0.45)
   const skirtEase =
     y < CANOPY_BOTTOM_Y
       ? THREE.MathUtils.smoothstep(y, CANOPY_BOTTOM_Y - 0.18, CANOPY_BOTTOM_Y)
@@ -751,44 +751,44 @@ export function buildMusicTree(options: {
   )
   const giftSpecs = [
     {
-      x: -0.96,
-      z: 0.58,
+      x: -0.94,
+      z: 0.72,
       rotY: 0.42,
       w: 0.42,
       h: 0.31,
       d: 0.38,
-      wrapColor: '#7a2528',
-      ribbonColor: '#d7b46a',
+      wrapColor: '#86282b',
+      ribbonColor: '#deb96e',
     },
     {
-      x: -0.58,
-      z: 0.88,
+      x: -0.52,
+      z: 1.0,
       rotY: -0.26,
       w: 0.28,
       h: 0.22,
       d: 0.26,
-      wrapColor: '#9b7b56',
-      ribbonColor: '#8d2d2f',
+      wrapColor: '#a6845c',
+      ribbonColor: '#963032',
     },
     {
-      x: -0.64,
-      z: -0.84,
+      x: -0.66,
+      z: -0.88,
       rotY: 0.74,
       w: 0.44,
       h: 0.34,
       d: 0.36,
-      wrapColor: '#214537',
-      ribbonColor: '#d8be82',
+      wrapColor: '#254e3e',
+      ribbonColor: '#dec486',
     },
     {
-      x: 0.68,
-      z: -0.78,
+      x: 0.7,
+      z: -0.82,
       rotY: -0.54,
       w: 0.36,
       h: 0.27,
       d: 0.34,
-      wrapColor: '#6d2a34',
-      ribbonColor: '#d5b97d',
+      wrapColor: '#782e39',
+      ribbonColor: '#dcbe81',
     },
   ]
   for (const spec of giftSpecs) {
@@ -926,8 +926,8 @@ export function buildMusicTree(options: {
       const startY = worldY + yJitter - TRUNK_PIVOT_Y
       const length = tierRadius * (0.86 + rand() * 0.22)
       const droop =
-        THREE.MathUtils.lerp(0.32, -0.05, tierT) * (0.8 + rand() * 0.35)
-      const tipLift = THREE.MathUtils.lerp(0.11, 0.15, tierT)
+        THREE.MathUtils.lerp(0.18, -0.05, tierT) * (0.82 + rand() * 0.32)
+      const tipLift = THREE.MathUtils.lerp(0.13, 0.16, tierT)
       const dirX = Math.cos(angle)
       const dirZ = Math.sin(angle)
       const perpX = -dirZ
@@ -976,10 +976,11 @@ export function buildMusicTree(options: {
   const crownBudget = Math.round(baseTarget * 0.045)
   const limbBudget = baseTarget - crownBudget
 
-  const deepSpruce = new THREE.Color('#143026')
-  const midSpruce = new THREE.Color('#244f3d')
-  const blueSpruce = new THREE.Color('#2b5b52')
-  const tipSpruce = new THREE.Color('#3b6e57')
+  // Light neutral tints preserve the rich needle pigmentation already baked into spruceTex.map.
+  const deepSpruce = new THREE.Color('#5c786a')
+  const midSpruce = new THREE.Color('#97c4ac')
+  const blueSpruce = new THREE.Color('#92c3bc')
+  const tipSpruce = new THREE.Color('#c2e2cf')
 
   const pushFrond = (
     pos: THREE.Vector3,
@@ -1005,9 +1006,9 @@ export function buildMusicTree(options: {
     const outerTint =
       huePick < 0.45 ? midSpruce : huePick < 0.8 ? blueSpruce : tipSpruce
     const ao = THREE.MathUtils.clamp(
-      0.32 + radialRatio * 0.72 + tierT * 0.14,
-      0.28,
-      1.08
+      0.48 + radialRatio * 0.68 + tierT * 0.16,
+      0.42,
+      1.22
     )
     col.lerp(
       outerTint,
@@ -1200,12 +1201,12 @@ export function buildMusicTree(options: {
           : 0.0;
         float tipEase = smoothstep(0.16, 0.88, vFrondUv.y);
         float snowAmount = smoothstep(
-          0.34,
-          0.74,
-          snowTex * vSnowLevel * (0.42 + tipEase * 0.72) * upFacing
+          0.26,
+          0.66,
+          snowTex * vSnowLevel * (0.48 + tipEase * 0.74) * upFacing
         );
-        vec3 snowAlbedo = mix(vec3(0.68, 0.78, 0.88), vec3(0.88, 0.92, 0.96), upFacing);
-        diffuseColor.rgb = mix(diffuseColor.rgb, snowAlbedo, snowAmount * 0.88);
+        vec3 snowAlbedo = mix(vec3(0.74, 0.83, 0.92), vec3(0.93, 0.96, 0.99), upFacing);
+        diffuseColor.rgb = mix(diffuseColor.rgb, snowAlbedo, snowAmount * 0.86);
         `
       )
       .replace(
@@ -1219,13 +1220,13 @@ export function buildMusicTree(options: {
         '#include <emissivemap_fragment>',
         /* glsl */ `
         #include <emissivemap_fragment>
-        float normH = clamp((vTreeLocalPos.y - 0.65) / 3.6, 0.0, 1.0);
+        float normH = clamp((vTreeLocalPos.y - 0.95) / 3.4, 0.0, 1.0);
         float radial = length(vTreeLocalPos.xz);
-        float envR = max(0.18, 1.62 * pow(1.0 - normH, 0.88));
-        float innerMask = exp(-pow(radial / (envR * 0.62), 2.1));
+        float envR = max(0.18, 1.54 * pow(1.0 - normH, 0.86));
+        float innerMask = exp(-pow(radial / (envR * 0.68), 2.0));
         float warmWave = 0.72 + 0.28 * sin(vTreeLocalPos.y * 5.2 + atan(vTreeLocalPos.z, vTreeLocalPos.x) * 3.0);
-        vec3 innerGlow = mix(vec3(0.16, 0.13, 0.05), vec3(0.42, 0.25, 0.08), innerMask);
-        totalEmissiveRadiance += innerGlow * innerMask * warmWave * (1.0 - snowAmount * 0.7) * uInnerWarmth * 0.42;
+        vec3 innerGlow = mix(vec3(0.18, 0.15, 0.06), vec3(0.50, 0.30, 0.10), innerMask);
+        totalEmissiveRadiance += innerGlow * innerMask * warmWave * (1.0 - snowAmount * 0.7) * uInnerWarmth * 0.56;
         `
       )
   }
@@ -1405,10 +1406,10 @@ export function buildMusicTree(options: {
       )
       const totalEnergy = glowSmoothed + noteBoost * 0.52 + sparkBoost * 0.68
 
-      starMat.emissiveIntensity = 0.1 + totalEnergy * 0.82
-      jewelMat.emissiveIntensity = 0.72 + totalEnergy * 1.95
-      starGlowMat.opacity = Math.min(0.62, 0.1 + totalEnergy * 0.34)
-      starGlow.scale.setScalar(1.08 + totalEnergy * 0.66)
+      starMat.emissiveIntensity = 0.14 + totalEnergy * 0.88
+      jewelMat.emissiveIntensity = 0.78 + totalEnergy * 1.95
+      starGlowMat.opacity = Math.min(0.76, 0.22 + totalEnergy * 0.42)
+      starGlow.scale.setScalar(1.18 + totalEnergy * 0.72)
 
       const targetYaw =
         starState === 'playing' && !reducedMotion

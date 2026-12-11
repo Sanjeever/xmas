@@ -583,7 +583,7 @@ onUnmounted(() => {
   transform: translateX(-50%);
   padding: 0.08rem 0.38rem;
   border-radius: 999px;
-  background: rgba(6, 11, 18, 0.56);
+  background: rgba(6, 11, 18, 0.42);
   font-family: var(--font-display);
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;

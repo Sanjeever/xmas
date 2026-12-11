@@ -796,6 +796,7 @@ export function buildSnowplow(options: {
       const dirX = Math.sin(angle)
       const dirZ = -Math.cos(angle)
 
+      const wasVisible = truck.visible
       truck.visible = true
       truck.position.set(x, y, z)
       truck.rotation.y = Math.PI / 2 - angle
@@ -806,8 +807,8 @@ export function buildSnowplow(options: {
       const scale = TRUCK_SCALE * (0.76 + envelope * 0.24)
       truck.scale.setScalar(scale)
 
-      beamMat.uniforms.uOpacity!.value = 0.22 * envelope
-      lampGlowMat.opacity = 0.44 * envelope
+      beamMat.uniforms.uOpacity!.value = 0.3 * envelope
+      lampGlowMat.opacity = 0.56 * envelope
       const pulse = 0.65 + 0.55 * (0.5 + 0.5 * Math.sin(progressTime * 10.5))
       beaconMat.color.setRGB(1.9 * pulse, 1.2 * pulse, 0.36 * pulse)
 
@@ -854,7 +855,8 @@ export function buildSnowplow(options: {
         droppedDrift.scale.setScalar(1.08)
       }
 
-      return { active: !paused, shadowDirty: !paused }
+      const dropChanged = t >= 0.76 && t <= 0.85
+      return { active: !paused, shadowDirty: !wasVisible || dropChanged }
     },
     dispose() {
       clearHeadlamp()
