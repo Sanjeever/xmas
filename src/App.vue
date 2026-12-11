@@ -3,13 +3,10 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { BellAudioEngine } from '@/audio/engine.ts'
 import { createMelodyPlayer } from '@/audio/playback.ts'
 import MelodyTrace from '@/components/MelodyTrace.vue'
-import MusicTree, { type StarState } from '@/components/MusicTree.vue'
+import MusicBoxStage from '@/components/MusicBoxStage.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
 import SongPicker from '@/components/SongPicker.vue'
 import type { Song } from '@/data/songs.ts'
-import SnowfallLayer from '@/components/SnowfallLayer.vue'
-import SnowplowPass from '@/components/SnowplowPass.vue'
-import SnowmanEasterEgg from '@/components/SnowmanEasterEgg.vue'
 import {
   BULBS,
   KEY_TO_BULB_INDEX,
@@ -25,17 +22,21 @@ import {
   readMelodyTokenFromHash,
   type MelodyNote,
 } from '@/melody/codec.ts'
+import type { StarState } from '@/scene/buildTree.ts'
 
 type ViewMode = 'compose' | 'gift' | 'broken'
 
-const BULB_GLOW_MS = 320
 const COMPOSE_LEAD_IN_MS = 100
 const GIFT_LEAD_IN_MS = 520
 
 const engine = new BellAudioEngine()
 
+const stageRef = ref<InstanceType<typeof MusicBoxStage> | null>(null)
+const pickerRef = ref<InstanceType<typeof SongPicker> | null>(null)
+
 const mode = ref<ViewMode>('compose')
 const snowPaused = ref(false)
+const labelsPinned = ref<boolean | null>(null)
 const plowStarted = ref(false)
 const audioError = ref('')
 const shareOpen = ref(false)
@@ -55,23 +56,11 @@ const hasOpenedGift = ref(false)
 const isPlaying = ref(false)
 const isPaused = ref(false)
 let playbackRequest = 0
-const transportLabel = computed(() => {
-  if (isPlaying.value) return '暂停'
-  if (isPaused.value) return '继续'
-  return mode.value === 'gift' ? '再听一遍' : '重听'
-})
 const playbackElapsedMs = ref(0)
 const activePlaybackIndex = ref(-1)
 
-const starSpark = ref(0)
-const litBulbs = ref<boolean[]>(BULBS.map(() => false))
-const pulseCounts = ref<number[]>(BULBS.map(() => 0))
-const glowTimers: Array<number | undefined> = BULBS.map(() => undefined)
-
 const snowmanVisible = ref(false)
-const snowmanHop = ref(0)
 const snowmanNotice = ref('')
-const trunkNudge = ref(0)
 let trunkTaps = 0
 let recentNotes: number[] = []
 
@@ -79,13 +68,15 @@ const activeNotes = computed(() => {
   if (mode.value === 'gift') return giftNotes.value
   return selectedSong.value?.notes ?? recordedNotes.value
 })
+
 const shareMessage = computed({
-  get: () => selectedSong.value ? songMessage.value : draftMessage.value,
+  get: () => (selectedSong.value ? songMessage.value : draftMessage.value),
   set: (message: string) => {
     if (selectedSong.value) songMessage.value = message
     else draftMessage.value = message
   },
 })
+
 const activeDurationMs = computed(() => getNoteOffsets(activeNotes.value).totalMs)
 
 const shareUrl = computed(() => {
@@ -98,12 +89,27 @@ const shareUrl = computed(() => {
   })
 })
 
+const giftWaiting = computed(
+  () => mode.value === 'gift' && !hasOpenedGift.value && !isPlaying.value && !isPaused.value,
+)
+
+const labelsMode = computed<'visible' | 'quiet' | 'hidden'>(() => {
+  if (labelsPinned.value === true) return 'visible'
+  if (labelsPinned.value === false) return 'hidden'
+  if (mode.value === 'compose' && activeNotes.value.length === 0) return 'visible'
+  return 'quiet'
+})
+
+const transportLabel = computed(() => {
+  if (isPlaying.value) return '暂停'
+  if (isPaused.value) return '继续'
+  return mode.value === 'gift' ? '再听一遍' : '重听'
+})
+
 const starState = computed<StarState>(() => {
-  if (isPlaying.value) {
-    return 'playing'
-  }
+  if (isPlaying.value) return 'playing'
   if (mode.value === 'gift') {
-    return hasOpenedGift.value ? 'ready' : 'inviting'
+    return hasOpenedGift.value || isPaused.value ? 'ready' : 'inviting'
   }
   if (mode.value === 'compose' && activeNotes.value.length > 0) {
     return 'ready'
@@ -113,11 +119,9 @@ const starState = computed<StarState>(() => {
 
 const starLabel = computed(() => {
   if (isPaused.value) return '继续播放旋律'
-  if (isPlaying.value) {
-    return '暂停旋律'
-  }
+  if (isPlaying.value) return '暂停旋律'
   if (mode.value === 'gift') {
-    return hasOpenedGift.value ? '再听一遍旋律' : '点亮树顶的星，听听这段旋律'
+    return hasOpenedGift.value ? '再听一遍旋律' : '点亮树顶的星，聆听这段旋律'
   }
   if (selectedSong.value) return `播放${selectedSong.value.title}`
   if (mode.value === 'compose' && recordedNotes.value.length > 0) {
@@ -130,21 +134,24 @@ const player = createMelodyPlayer({
   onNote(index, note) {
     activePlaybackIndex.value = index
     const bulb = BULBS[note]
-    if (!bulb) {
-      return
-    }
-    flashBulb(note)
+    if (!bulb) return
+    stageRef.value?.triggerBulb(note, 0.88)
     checkSnowmanMelody(note)
-    void engine.playBell(bulb.index, bulb.pan).catch(reportAudioFailure)
+    void engine.playBell(bulb.index, bulb.pan, 0.88).catch(reportAudioFailure)
   },
   onProgress(elapsedMs) {
     playbackElapsedMs.value = elapsedMs
   },
   onComplete() {
     isPlaying.value = false
+    isPaused.value = false
     activePlaybackIndex.value = -1
     playbackElapsedMs.value = 0
-    if (!snowPaused.value && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      !shareOpen.value &&
+      !snowPaused.value &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       plowStarted.value = true
     }
   },
@@ -154,17 +161,12 @@ function reportAudioFailure() {
   audioError.value = '铃声引擎未能启动，请检查浏览器音频权限或 WebAssembly 支持。'
 }
 
-function flashBulb(index: number) {
-  const previous = glowTimers[index]
-  if (previous !== undefined) {
-    window.clearTimeout(previous)
-  }
-  litBulbs.value = litBulbs.value.with(index, true)
-  pulseCounts.value = pulseCounts.value.with(index, pulseCounts.value[index]! + 1)
-  glowTimers[index] = window.setTimeout(() => {
-    litBulbs.value = litBulbs.value.with(index, false)
-    glowTimers[index] = undefined
-  }, BULB_GLOW_MS)
+function toggleLabels() {
+  labelsPinned.value = labelsMode.value !== 'visible'
+}
+
+function openSongPicker() {
+  pickerRef.value?.open()
 }
 
 function stopPlayback() {
@@ -178,9 +180,7 @@ function stopPlayback() {
 
 async function startPlayback(withStarChime: boolean, leadInMs: number) {
   const notes = activeNotes.value
-  if (notes.length === 0) {
-    return
-  }
+  if (notes.length === 0) return
   stopPlayback()
   const request = playbackRequest
   try {
@@ -192,7 +192,7 @@ async function startPlayback(withStarChime: boolean, leadInMs: number) {
   }
   if (request !== playbackRequest) return
 
-  starSpark.value += 1
+  stageRef.value?.triggerStarSpark()
   if (mode.value === 'gift') {
     hasOpenedGift.value = true
   }
@@ -205,10 +205,35 @@ async function startPlayback(withStarChime: boolean, leadInMs: number) {
   player.start(notes, leadInMs)
 }
 
-function checkSnowmanMelody(noteIndex: number) {
-  if (snowmanVisible.value) {
+function handleSeek(positionMs: number) {
+  const notes = activeNotes.value
+  if (notes.length === 0) return
+  if (mode.value === 'gift') {
+    hasOpenedGift.value = true
+  }
+  const reachedIndex = player.seek(positionMs, notes)
+  activePlaybackIndex.value = reachedIndex
+  playbackElapsedMs.value = positionMs
+  if (!isPlaying.value) {
+    isPaused.value = true
+  }
+}
+
+async function toggleSharePreview() {
+  if (isPlaying.value) {
+    stopPlayback()
     return
   }
+  await startPlayback(false, COMPOSE_LEAD_IN_MS)
+}
+
+function closeShareDialog() {
+  shareOpen.value = false
+  stopPlayback()
+}
+
+function checkSnowmanMelody(noteIndex: number) {
+  if (snowmanVisible.value) return
   recentNotes = [...recentNotes.slice(-(SNOWMAN_SECRET_SEQUENCE.length - 1)), noteIndex]
   const matched =
     recentNotes.length === SNOWMAN_SECRET_SEQUENCE.length &&
@@ -216,14 +241,14 @@ function checkSnowmanMelody(noteIndex: number) {
   if (matched) {
     recentNotes = []
     snowmanVisible.value = true
-    snowmanHop.value += 1
+    stageRef.value?.triggerSnowmanHop()
     snowmanNotice.value = '2022 年会挥手的雪人从树后探出了头'
     void engine.playSnowman().catch(reportAudioFailure)
   }
 }
 
 async function handleTapTrunk() {
-  trunkNudge.value += 1
+  stageRef.value?.triggerTrunkNudge()
   const currentStep = trunkTaps
   trunkTaps += 1
 
@@ -231,7 +256,7 @@ async function handleTapTrunk() {
     trunkTaps = 0
     snowmanVisible.value = !snowmanVisible.value
     if (snowmanVisible.value) {
-      snowmanHop.value += 1
+      stageRef.value?.triggerSnowmanHop()
       snowmanNotice.value = '2022 年会挥手的雪人从树后探出了头'
       try {
         audioError.value = ''
@@ -253,7 +278,7 @@ async function handleTapTrunk() {
 }
 
 async function handleGreetSnowman() {
-  snowmanHop.value += 1
+  stageRef.value?.triggerSnowmanHop()
   try {
     audioError.value = ''
     await engine.playSnowman()
@@ -262,11 +287,9 @@ async function handleGreetSnowman() {
   }
 }
 
-async function handlePlayBulb(index: number) {
+async function handlePlayBulb(index: number, pan?: number, velocity = 0.9) {
   const bulb = BULBS[index]
-  if (!bulb) {
-    return
-  }
+  if (!bulb) return
 
   if (mode.value === 'compose') {
     returnToDraft()
@@ -281,11 +304,11 @@ async function handlePlayBulb(index: number) {
     }
   }
 
-  flashBulb(index)
+  stageRef.value?.triggerBulb(index, velocity)
   checkSnowmanMelody(index)
   try {
     audioError.value = ''
-    await engine.playBell(bulb.index, bulb.pan)
+    await engine.playBell(bulb.index, pan ?? bulb.pan, velocity)
   } catch {
     reportAudioFailure()
   }
@@ -299,6 +322,13 @@ async function handlePressStar() {
     return
   }
   if (isPaused.value) {
+    try {
+      audioError.value = ''
+      await engine.ensureReady()
+    } catch {
+      reportAudioFailure()
+      return
+    }
     player.resume()
     isPlaying.value = true
     isPaused.value = false
@@ -312,7 +342,7 @@ async function handlePressStar() {
     await startPlayback(false, COMPOSE_LEAD_IN_MS)
     return
   }
-  starSpark.value += 1
+  stageRef.value?.triggerStarSpark()
   try {
     audioError.value = ''
     await engine.playStar()
@@ -351,9 +381,7 @@ function returnToDraft() {
 }
 
 function undoLastNote() {
-  if (recordedNotes.value.length === 0) {
-    return
-  }
+  if (recordedNotes.value.length === 0) return
   stopPlayback()
   recordedNotes.value = recordedNotes.value.slice(0, -1)
   lastRecordedAt = recordedNotes.value.length > 0 ? performance.now() : null
@@ -369,6 +397,7 @@ function clearRecording() {
 function switchToCompose() {
   stopPlayback()
   shareOpen.value = false
+  plowStarted.value = false
   giftNotes.value = []
   giftMessage.value = ''
   hasOpenedGift.value = false
@@ -387,6 +416,7 @@ function syncFromHash() {
   pickerOpen.value = false
   returnToDraft()
   shareOpen.value = false
+  plowStarted.value = false
   snowmanVisible.value = false
   snowmanNotice.value = ''
   trunkTaps = 0
@@ -414,19 +444,27 @@ function syncFromHash() {
 }
 
 function openShareDialog() {
-  if (activeNotes.value.length === 0) {
-    return
-  }
+  if (activeNotes.value.length === 0) return
   stopPlayback()
   shareOpen.value = true
 }
 
 function handleKeyDown(event: KeyboardEvent) {
-  if (shareOpen.value || pickerOpen.value || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+  if (
+    shareOpen.value ||
+    pickerOpen.value ||
+    event.repeat ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey
+  ) {
     return
   }
   const target = event.target
-  if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) {
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches('input, textarea, select'))
+  ) {
     return
   }
   const index = KEY_TO_BULB_INDEX.get(event.key.toLowerCase())
@@ -449,178 +487,192 @@ onUnmounted(() => {
   window.removeEventListener('hashchange', syncFromHash)
   window.removeEventListener('popstate', syncFromHash)
   window.removeEventListener('keydown', handleKeyDown)
-  for (const timer of glowTimers) {
-    if (timer !== undefined) {
-      window.clearTimeout(timer)
-    }
-  }
   engine.dispose()
 })
 </script>
 
 <template>
   <div class="page">
-    <SnowfallLayer :paused="snowPaused" />
+    <MusicBoxStage
+      ref="stageRef"
+      :star-state="starState"
+      :star-label="starLabel"
+      :snow-paused="snowPaused"
+      :snowman-visible="snowmanVisible"
+      :plow-started="plowStarted"
+      :labels-mode="labelsMode"
+      :idle-hint="mode === 'compose' && activeNotes.length === 0"
+      :gift-focus="mode === 'gift' && isPlaying"
+      :gift-waiting="giftWaiting"
+      @play-bulb="handlePlayBulb"
+      @press-star="handlePressStar"
+      @tap-trunk="handleTapTrunk"
+      @greet-snowman="handleGreetSnowman"
+    />
 
     <header class="topbar">
       <div class="brand">
         <h1 class="brand-title">八音树</h1>
         <span class="brand-year">2026</span>
       </div>
+
       <div class="topbar-actions">
         <button
-          v-if="mode === 'gift' && !hasOpenedGift && !isPlaying"
+          v-if="giftWaiting"
           type="button"
-          class="quiet-link"
+          class="text-action"
           @click="switchToCompose"
         >
           我来弹一首
         </button>
+
+        <SongPicker
+          v-if="mode === 'compose'"
+          ref="pickerRef"
+          :selected="selectedSong"
+          @select="selectSong"
+          @open-change="setPickerOpen"
+        />
+
         <button
           type="button"
           class="icon-button"
+          :class="{ 'is-active': labelsMode === 'visible', 'is-muted': labelsMode === 'hidden' }"
+          :aria-pressed="labelsMode === 'visible'"
+          :aria-label="labelsMode === 'visible' ? '隐藏标号' : '显示标号'"
+          :title="labelsMode === 'visible' ? '隐藏标号' : '显示标号'"
+          @click="toggleLabels"
+        >
+          <svg viewBox="0 0 20 20" class="icon-svg" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
+            <path d="M7.5 4.2 6.2 15.8M13.8 4.2 12.5 15.8M4.3 7.8h11.6M3.8 12.4h11.6" stroke-linecap="round" />
+            <path v-if="labelsMode === 'hidden'" d="M3.5 3.5 16.5 16.5" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-button"
+          :class="{ 'is-muted': snowPaused }"
+          :aria-pressed="snowPaused"
           :aria-label="snowPaused ? '继续飘雪' : '暂停飘雪'"
           :title="snowPaused ? '继续飘雪' : '暂停飘雪'"
           @click="snowPaused = !snowPaused"
         >
-          <svg v-if="snowPaused" viewBox="0 0 20 20" class="icon-svg" aria-hidden="true">
-            <path d="M7 4.8 15.2 10 7 15.2Z" fill="currentColor" />
-          </svg>
-          <svg v-else viewBox="0 0 20 20" class="icon-svg" aria-hidden="true">
+          <svg viewBox="0 0 20 20" class="icon-svg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
             <path
-              d="M10 2.5v15M3.5 6.25l13 7.5M16.5 6.25l-13 7.5M8.2 4.3 10 6l1.8-1.7M8.2 15.7 10 14l1.8 1.7"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.4"
+              d="M10 2.7v14.6M3.7 6.35l12.6 7.3M16.3 6.35l-12.6 7.3M8.3 4.5 10 6.1l1.7-1.6M8.3 15.5 10 13.9l1.7 1.6"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
+            <path v-if="snowPaused" d="M3.5 3.5 16.5 16.5" stroke-width="1.65" stroke-linecap="round" />
           </svg>
         </button>
       </div>
     </header>
 
-    <main class="stage">
-      <p v-if="mode === 'gift' && giftMessage" class="dedication">{{ giftMessage }}</p>
+    <p v-if="mode === 'gift' && giftMessage" class="dedication">{{ giftMessage }}</p>
 
-      <div class="tree-frame">
-        <svg class="snow-horizon" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="distant-snow" x2="0" y2="1" gradientUnits="objectBoundingBox">
-              <stop stop-color="#4b697a" /><stop offset=".45" stop-color="#324c60" />
-              <stop offset="1" stop-color="#263a4b" />
-            </linearGradient>
-          </defs>
-          <path d="M0 29Q180 1 360 27T710 49Q890 54 1040 27T1440 19V160H0Z" fill="#334e60" />
-          <path d="M0 55Q180 67 320 51T690 46Q865 59 1020 53T1440 32V160H0Z" fill="url(#distant-snow)" />
-          <path d="M0 55Q180 67 320 51T690 46Q865 59 1020 53T1440 32" fill="none" stroke="#a5bece" opacity=".29" />
-        </svg>
-        <MusicTree
-          :lit-bulbs="litBulbs"
-          :pulse-counts="pulseCounts"
-          :star-state="starState"
-          :star-label="starLabel"
-          :star-spark="starSpark"
-          :dim-labels="mode === 'gift'"
-          trunk-interactive
-          :trunk-nudge="trunkNudge"
-          @play-bulb="handlePlayBulb"
-          @press-star="handlePressStar"
-          @tap-trunk="handleTapTrunk"
-        >
-          <template #beside-trunk>
-            <SnowmanEasterEgg
-              :visible="snowmanVisible"
-              :hop-count="snowmanHop"
-              @greet="handleGreetSnowman"
-            />
-          </template>
-        </MusicTree>
-      </div>
-      <p class="sr-only" role="status">{{ snowmanNotice }}</p>
+    <p class="sr-only" role="status">{{ snowmanNotice }}</p>
 
-      <section class="console" aria-label="旋律控制">
-        <template v-if="mode === 'broken'">
+    <footer class="console" aria-label="旋律控制">
+      <template v-if="mode === 'broken'">
+        <div class="empty-bar">
           <p class="whisper">这段旋律走散了</p>
-          <div class="controls">
-            <button type="button" class="action-button is-primary" @click="switchToCompose">
-              弹一首新的
-            </button>
-          </div>
+          <button type="button" class="primary-button" @click="switchToCompose">
+            弹一首新的
+          </button>
+        </div>
+      </template>
+
+      <template v-else-if="mode === 'gift'">
+        <template v-if="giftWaiting">
+          <MelodyTrace
+            :notes="giftNotes"
+            :elapsed-ms="0"
+            :playing="false"
+            :active-index="-1"
+            waiting
+            :interactive="false"
+            :show-summary="false"
+          />
+          <button type="button" class="invite-button" @click="handlePressStar">
+            点亮树顶星，聆听这段旋律
+          </button>
         </template>
 
-        <template v-else-if="mode === 'gift'">
+        <template v-else>
           <MelodyTrace
             :notes="giftNotes"
             :elapsed-ms="playbackElapsedMs"
             :playing="isPlaying || isPaused"
             :active-index="activePlaybackIndex"
-            :waiting="!hasOpenedGift && !isPlaying"
-            :show-summary="hasOpenedGift || isPlaying"
+            @seek="handleSeek"
           />
-          <p v-if="!hasOpenedGift && !isPlaying" class="whisper">点亮树顶的星</p>
-          <div v-else class="controls">
-            <button type="button" class="action-button" @click="handlePressStar">
-              {{ transportLabel }}
-            </button>
-            <button type="button" class="action-button is-primary" @click="switchToCompose">
+          <div class="action-bar">
+            <div class="action-group">
+              <button type="button" class="text-action" @click="handlePressStar">
+                {{ transportLabel }}
+              </button>
+            </div>
+            <button type="button" class="primary-button" @click="switchToCompose">
               回寄一首
             </button>
           </div>
         </template>
+      </template>
+
+      <template v-else>
+        <div v-if="activeNotes.length === 0" class="empty-bar">
+          <p class="whisper">轻点树灯，弹一段旋律寄给朋友</p>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <button type="button" class="inline-link" @click="openSongPicker">选首曲子</button>
+        </div>
 
         <template v-else>
-          <p v-if="activeNotes.length === 0" class="whisper">轻点树灯，弹一段旋律寄给朋友</p>
-          <template v-else>
-            <p v-if="selectedSong" class="song-name">{{ selectedSong.title }}</p>
-            <MelodyTrace
-              :notes="activeNotes"
-              :elapsed-ms="playbackElapsedMs"
-              :playing="isPlaying || isPaused"
-              :active-index="activePlaybackIndex"
-            />
-            <div class="controls">
-              <button type="button" class="action-button" @click="handlePressStar">
+          <p v-if="selectedSong" class="song-name">{{ selectedSong.title }}</p>
+          <MelodyTrace
+            :notes="activeNotes"
+            :elapsed-ms="playbackElapsedMs"
+            :playing="isPlaying || isPaused"
+            :active-index="activePlaybackIndex"
+            @seek="handleSeek"
+          />
+          <div class="action-bar">
+            <div class="action-group">
+              <button type="button" class="text-action" @click="handlePressStar">
                 {{ transportLabel }}
               </button>
+              <span class="bar-divider" aria-hidden="true" />
               <template v-if="!selectedSong">
-                <button type="button" class="action-button" @click="undoLastNote">撤回</button>
-                <button type="button" class="action-button" @click="clearRecording">清空</button>
+                <button type="button" class="text-action" @click="undoLastNote">撤回</button>
+                <button type="button" class="text-action" @click="clearRecording">清空</button>
               </template>
-              <button v-else type="button" class="action-button" @click="returnToDraft">返回弹奏</button>
-              <button type="button" class="action-button is-primary" @click="openShareDialog">
-                寄给朋友
-              </button>
+              <template v-else>
+                <button type="button" class="text-action" @click="openSongPicker">换曲</button>
+                <button type="button" class="text-action" @click="returnToDraft">返回自弹</button>
+              </template>
             </div>
-          </template>
-          <SongPicker :selected="selectedSong" @select="selectSong" @open-change="setPickerOpen" />
+            <button type="button" class="primary-button" @click="openShareDialog">
+              封存寄出
+            </button>
+          </div>
         </template>
+      </template>
 
-        <p v-if="audioError" class="error-note" role="alert">{{ audioError }}</p>
-      </section>
-    </main>
-
-    <div class="snowbank" aria-hidden="true">
-      <svg class="snowbank-svg" viewBox="0 0 1440 160" preserveAspectRatio="none">
-        <path
-          d="M0 78 Q 340 24 720 60 T 1440 52 L 1440 160 L 0 160 Z"
-          class="snowbank-far"
-        />
-        <path
-          d="M0 94 Q 390 44 740 72 T 1440 82 L 1440 160 L 0 160 Z"
-          class="snowbank-near"
-        />
-      </svg>
-      <SnowplowPass v-if="plowStarted" :paused="snowPaused" />
-    </div>
+      <p v-if="audioError" class="error-note" role="alert">{{ audioError }}</p>
+    </footer>
 
     <ShareDialog
       :open="shareOpen"
       :share-url="shareUrl"
       v-model:message="shareMessage"
-      :note-count="activeNotes.length"
+      :notes="activeNotes"
       :total-ms="activeDurationMs"
-      @close="shareOpen = false"
+      :preview-playing="shareOpen && isPlaying"
+      :preview-elapsed-ms="playbackElapsedMs"
+      :preview-active-index="activePlaybackIndex"
+      @close="closeShareDialog"
+      @toggle-preview="toggleSharePreview"
     />
   </div>
 </template>
@@ -628,68 +680,68 @@ onUnmounted(() => {
 <style scoped>
 .page {
   position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-block-size: 100dvh;
+  inline-size: 100%;
+  block-size: 100dvh;
   overflow: clip;
 }
 
+/* Faint monochrome grain prevents subtle 8-bit radial banding across the dark room vignette. */
+.page::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
 .topbar {
-  position: relative;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   inline-size: min(100%, var(--stage-max-width));
   margin-inline: auto;
-  padding: 1.15rem 1.5rem 0;
+  padding: max(1.05rem, env(safe-area-inset-top)) clamp(1.1rem, 3vw, 1.75rem) 0;
+  pointer-events: none;
   z-index: 10;
 }
 
-.brand {
+.brand,
+.topbar-actions {
+  pointer-events: auto;
   display: flex;
+  align-items: center;
+}
+
+.brand {
   align-items: baseline;
-  gap: 0.6rem;
+  gap: 0.58rem;
 }
 
 .brand-title {
   font-family: var(--font-display);
-  font-size: clamp(1.25rem, 2.4vw, 1.55rem);
+  font-size: clamp(1.22rem, 2.2vw, 1.48rem);
   font-weight: 500;
+  font-size-adjust: from-font;
+  letter-spacing: 0.06em;
   color: var(--ink-primary);
-  overflow-wrap: break-word;
-  min-width: 0;
 }
 
 .brand-year {
-  font-size: 0.875rem;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-size-adjust: from-font;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
   color: var(--ink-subtle);
 }
 
 .topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.quiet-link {
-  min-block-size: 38px;
-  padding: 0.35rem 0.85rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--surface-border);
-  background: var(--surface-control);
-  color: var(--ink-muted);
-  font-size: 0.875rem;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
-}
-
-.quiet-link:hover {
-  background: var(--surface-control-hover);
-  border-color: var(--surface-border-hover);
-  color: var(--ink-primary);
+  gap: 0.25rem;
 }
 
 .icon-button {
@@ -697,20 +749,25 @@ onUnmounted(() => {
   place-items: center;
   min-inline-size: 38px;
   min-block-size: 38px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--surface-border);
-  background: var(--surface-control);
-  color: var(--ink-muted);
+  border-radius: var(--radius-md);
+  color: var(--ink-secondary);
   transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
+    color 0.18s ease,
+    background-color 0.18s ease,
+    opacity 0.18s ease;
 }
 
 .icon-button:hover {
-  background: var(--surface-control-hover);
-  border-color: var(--surface-border-hover);
   color: var(--ink-primary);
+  background: var(--surface-hover);
+}
+
+.icon-button.is-active {
+  color: var(--brass-hi);
+}
+
+.icon-button.is-muted {
+  color: var(--ink-subtle);
 }
 
 .icon-svg {
@@ -718,152 +775,179 @@ onUnmounted(() => {
   block-size: 18px;
 }
 
-.stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.05rem;
-  inline-size: min(100%, var(--stage-max-width));
-  margin-inline: auto;
-  padding: 0.5rem 1.25rem clamp(3.8rem, 8dvh, 5.5rem);
-  z-index: 6;
-}
-
 .dedication {
-  max-inline-size: min(90%, 30ch);
+  position: absolute;
+  inset-block-start: clamp(3.6rem, 8.2dvh, 4.9rem);
+  inset-inline: 50%;
+  transform: translateX(-50%);
+  inline-size: min(calc(100% - 2.5rem), 30ch);
   font-family: var(--font-display);
-  font-size: clamp(1.05rem, 2.2vw, 1.3rem);
+  font-size: clamp(1.02rem, 2.1vw, 1.26rem);
+  font-size-adjust: from-font;
   line-height: 1.5;
+  letter-spacing: 0.03em;
   color: var(--ink-primary);
   text-align: center;
   text-wrap: balance;
-}
-
-.tree-frame {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  inline-size: 100%;
-  container-type: inline-size;
-}
-
-.snow-horizon {
-  position: absolute;
-  top: calc(100% - 46px);
-  left: 50%;
-  width: 100vw;
-  height: 150px;
-  transform: translateX(-50%);
+  text-shadow: 0 2px 16px rgba(5, 9, 14, 0.82);
   pointer-events: none;
-}
-
-.tree-frame::before {
-  content: '';
-  position: absolute;
-  top: calc(100% + 103px);
-  width: 100vw;
-  height: 100vh;
-  background: var(--sky-horizon);
-  pointer-events: none;
+  z-index: 8;
 }
 
 .console {
-  position: relative;
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.55rem;
-  inline-size: min(100%, 460px);
-  min-block-size: 10.5rem;
+  gap: 0.42rem;
+  inline-size: min(calc(100% - 2rem), 432px);
+  padding-block-end: max(clamp(1.1rem, 3.2dvh, 2rem), env(safe-area-inset-bottom));
+  pointer-events: none;
+  z-index: 10;
 }
 
-.whisper {
-  font-family: var(--font-display);
-  font-size: 0.975rem;
-  color: var(--ink-muted);
-  text-align: center;
+.console > * {
+  pointer-events: auto;
 }
 
-.song-name {
-  font: 500 1.1rem var(--font-display);
-  color: var(--brass-bright);
-}
-
-.controls {
+.empty-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
+  min-block-size: 40px;
 }
 
-.action-button {
-  min-block-size: 38px;
-  padding: 0.45rem 0.95rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--surface-border);
-  background: var(--surface-control);
-  color: var(--ink-primary);
-  font-size: 0.875rem;
-  font-weight: 500;
+.whisper {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-size-adjust: from-font;
+  letter-spacing: 0.03em;
+  color: var(--ink-secondary);
+}
+
+.dot-sep {
+  color: var(--ink-subtle);
+}
+
+.inline-link,
+.invite-button {
+  min-block-size: 36px;
+  padding: 0.2rem 0.15rem;
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-size-adjust: from-font;
+  letter-spacing: 0.04em;
+  color: var(--brass-hi);
+  border-block-end: 1px solid var(--brass-hairline);
   transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.inline-link:hover,
+.invite-button:hover {
+  color: var(--ink-primary);
+  border-block-end-color: var(--brass-hi);
+}
+
+.song-name {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 500;
+  font-size-adjust: from-font;
+  letter-spacing: 0.06em;
+  color: var(--brass-hi);
+  pointer-events: none;
+}
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  inline-size: 100%;
+  padding-block-start: 0.22rem;
+}
+
+.action-group {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-inline-size: 0;
+}
+
+.text-action {
+  min-block-size: 36px;
+  padding: 0.3rem 0.58rem;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.text-action:hover {
+  color: var(--ink-primary);
+  background: var(--surface-hover);
+}
+
+.text-action:active {
+  background: var(--surface-active);
+}
+
+.bar-divider {
+  inline-size: 1px;
+  block-size: 13px;
+  margin-inline: 0.18rem;
+  background: var(--hairline-strong);
+}
+
+.primary-button {
+  min-block-size: 36px;
+  padding: 0.35rem 1.02rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--brass-hi) 0%, var(--brass) 100%);
+  color: var(--ink-on-brass);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(4, 8, 14, 0.36);
+  transition:
+    filter 0.16s ease,
     transform 0.14s ease;
 }
 
-.action-button:hover {
-  background: var(--surface-control-hover);
-  border-color: var(--surface-border-hover);
+.primary-button:hover {
+  filter: brightness(1.06);
 }
 
-.action-button:active {
-  background: var(--surface-control-active);
-  transform: scale(0.97);
-}
-
-.action-button.is-primary {
-  border-color: var(--brass-edge);
-  background: var(--brass);
-  color: var(--ink-on-brass);
-  font-weight: 600;
-  padding-inline: 1.15rem;
-}
-
-.action-button.is-primary:hover {
-  background: var(--brass-bright);
+.primary-button:active {
+  transform: scale(0.98);
 }
 
 .error-note {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   color: var(--status-error);
   text-align: center;
 }
 
-.snowbank {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: clamp(48px, 7dvh, 80px);
-  pointer-events: none;
-  z-index: 7;
-}
+@media (max-width: 420px) {
+  .text-action {
+    padding-inline: 0.42rem;
+    font-size: 0.83rem;
+  }
 
-.snowbank-svg {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-.snowbank-far {
-  fill: var(--snow-far);
-  opacity: 0.55;
-}
-
-.snowbank-near {
-  fill: var(--snow-top);
-  opacity: 0.14;
+  .primary-button {
+    padding-inline: 0.82rem;
+    font-size: 0.83rem;
+  }
 }
 </style>
