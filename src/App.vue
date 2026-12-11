@@ -8,6 +8,7 @@ import ShareDialog from '@/components/ShareDialog.vue'
 import SongPicker from '@/components/SongPicker.vue'
 import type { Song } from '@/data/songs.ts'
 import SnowfallLayer from '@/components/SnowfallLayer.vue'
+import SnowplowPass from '@/components/SnowplowPass.vue'
 import SnowmanEasterEgg from '@/components/SnowmanEasterEgg.vue'
 import {
   BULBS,
@@ -35,6 +36,7 @@ const engine = new BellAudioEngine()
 
 const mode = ref<ViewMode>('compose')
 const snowPaused = ref(false)
+const plowStarted = ref(false)
 const audioError = ref('')
 const shareOpen = ref(false)
 
@@ -142,6 +144,9 @@ const player = createMelodyPlayer({
     isPlaying.value = false
     activePlaybackIndex.value = -1
     playbackElapsedMs.value = 0
+    if (!snowPaused.value && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      plowStarted.value = true
+    }
   },
 })
 
@@ -606,6 +611,7 @@ onUnmounted(() => {
           class="snowbank-near"
         />
       </svg>
+      <SnowplowPass v-if="plowStarted" :paused="snowPaused" />
     </div>
 
     <ShareDialog
