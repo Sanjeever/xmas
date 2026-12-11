@@ -3,7 +3,12 @@ import { buildBulbs } from './buildBulbs.ts'
 import { buildSnow } from './buildSnow.ts'
 import { buildSnowman } from './buildSnowman.ts'
 import { buildSnowplow } from './buildSnowplow.ts'
-import { buildMusicTree, STAR_CENTER_Y, TRUNK_PIVOT_Y, type StarState } from './buildTree.ts'
+import {
+  buildMusicTree,
+  STAR_CENTER_Y,
+  TRUNK_PIVOT_Y,
+  type StarState,
+} from './buildTree.ts'
 import {
   createChimeRingTexture,
   createGlowSpriteTexture,
@@ -70,7 +75,7 @@ const TARGET_Y = 1.72
 export function createMusicBoxScene(
   canvas: HTMLCanvasElement,
   initialState: SceneStateSnapshot,
-  callbacks: MusicBoxSceneCallbacks,
+  callbacks: MusicBoxSceneCallbacks
 ): MusicBoxSceneHandle {
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -205,7 +210,11 @@ export function createMusicBoxScene(
     baseDistance = Math.max(distForHeight, distForWidth)
   }
 
-  function projectObject(obj: THREE.Object3D, out: ProjectedPoint, visible = true): number {
+  function projectObject(
+    obj: THREE.Object3D,
+    out: ProjectedPoint,
+    visible = true
+  ): number {
     if (!visible) {
       out.visible = false
       return 0
@@ -265,19 +274,39 @@ export function createMusicBoxScene(
 
     const parallaxEase = 1 - Math.exp(-dt * 4.2)
     const pScale = state.reducedMotion ? 0 : 1
-    parallaxYaw = THREE.MathUtils.lerp(parallaxYaw, pointerNormX * 0.055 * pScale, parallaxEase)
-    parallaxPitch = THREE.MathUtils.lerp(parallaxPitch, pointerNormY * 0.028 * pScale, parallaxEase)
+    parallaxYaw = THREE.MathUtils.lerp(
+      parallaxYaw,
+      pointerNormX * 0.055 * pScale,
+      parallaxEase
+    )
+    parallaxPitch = THREE.MathUtils.lerp(
+      parallaxPitch,
+      pointerNormY * 0.028 * pScale,
+      parallaxEase
+    )
 
     const targetZoom = state.giftFocus && !state.reducedMotion ? 0.925 : 1
-    zoomFactor = THREE.MathUtils.lerp(zoomFactor, targetZoom, 1 - Math.exp(-dt * 2.4))
+    zoomFactor = THREE.MathUtils.lerp(
+      zoomFactor,
+      targetZoom,
+      1 - Math.exp(-dt * 2.4)
+    )
 
     const targetAmbient = state.giftWaiting ? 0.7 : 1
-    ambientScale = THREE.MathUtils.lerp(ambientScale, targetAmbient, 1 - Math.exp(-dt * 3.0))
+    ambientScale = THREE.MathUtils.lerp(
+      ambientScale,
+      targetAmbient,
+      1 - Math.exp(-dt * 3.0)
+    )
     hemiLight.intensity = 0.56 * ambientScale
     keyLight.intensity = 1.18 * (0.76 + ambientScale * 0.24)
     warmFill.intensity = 0.5 * ambientScale
 
-    const pitch = THREE.MathUtils.clamp(BASE_PITCH + dragPitch + parallaxPitch, 0.08, 0.52)
+    const pitch = THREE.MathUtils.clamp(
+      BASE_PITCH + dragPitch + parallaxPitch,
+      0.08,
+      0.52
+    )
     const dist = baseDistance * zoomFactor
     const isPortrait = viewportW / viewportH < 0.85
     const targetShiftX = isPortrait ? 0.3 : TARGET_X
@@ -285,7 +314,7 @@ export function createMusicBoxScene(
     camera.position.set(
       targetShiftX,
       targetShiftY + Math.sin(pitch) * dist,
-      Math.cos(pitch) * dist,
+      Math.cos(pitch) * dist
     )
     camera.lookAt(targetShiftX, targetShiftY, 0)
 
@@ -295,7 +324,12 @@ export function createMusicBoxScene(
     bulbs.update(dt, elapsed, state.idleHint, state.reducedMotion)
     snow.update(dt, elapsed, state.snowPaused, state.reducedMotion)
     snowman.update(dt, elapsed, state.snowmanVisible, state.reducedMotion)
-    snowplow.update(dt, state.plowStarted, state.snowPaused, state.reducedMotion)
+    snowplow.update(
+      dt,
+      state.plowStarted,
+      state.snowPaused,
+      state.reducedMotion
+    )
 
     scene.updateMatrixWorld()
     camera.updateMatrixWorld()
@@ -344,7 +378,11 @@ export function createMusicBoxScene(
     },
     getBulbPan(index, fallbackPan) {
       const ndc = bulbNdcX[index]
-      if (ndc === undefined || !Number.isFinite(ndc) || Math.abs(dragYaw) < 0.02) {
+      if (
+        ndc === undefined ||
+        !Number.isFinite(ndc) ||
+        Math.abs(dragYaw) < 0.02
+      ) {
         return fallbackPan
       }
       return Number(THREE.MathUtils.clamp(ndc * 0.56, -0.58, 0.58).toFixed(3))
@@ -361,11 +399,15 @@ export function createMusicBoxScene(
       const dy = clientY - dragLastY
       dragLastX = clientX
       dragLastY = clientY
-      targetDragYaw = THREE.MathUtils.clamp(targetDragYaw + dx * 0.0052, -MAX_DRAG_YAW, MAX_DRAG_YAW)
+      targetDragYaw = THREE.MathUtils.clamp(
+        targetDragYaw + dx * 0.0052,
+        -MAX_DRAG_YAW,
+        MAX_DRAG_YAW
+      )
       targetDragPitch = THREE.MathUtils.clamp(
         targetDragPitch + dy * 0.0032,
         MIN_DRAG_PITCH,
-        MAX_DRAG_PITCH,
+        MAX_DRAG_PITCH
       )
     },
     endDrag() {

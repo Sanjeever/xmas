@@ -108,7 +108,7 @@ export interface BuiltBulbs {
     dt: number,
     elapsed: number,
     idleHint: boolean,
-    reducedMotion: boolean,
+    reducedMotion: boolean
   ) => void
   dispose: () => void
 }
@@ -149,7 +149,7 @@ export function buildBulbs(options: {
   const sharedCollar = track(new THREE.CylinderGeometry(0.016, 0.02, 0.018, 12))
   const invisibleMat = track(new THREE.MeshBasicMaterial({ visible: false }))
 
-  const hookPositions: THREE.Vector3[] = new Array(BULBS.length)
+  const hookPositions: THREE.Vector3[] = []
   const runtimes: BulbRuntime[] = []
   const colorTmp = new THREE.Color()
 
@@ -161,7 +161,9 @@ export function buildBulbs(options: {
 
     const canopyR = sampleCanopyRadiusAt(worldY, 0.1)
     const clampedX = Math.min(Math.abs(x), canopyR * 0.91)
-    const surfaceZ = Math.sqrt(Math.max(0.035, canopyR * canopyR - clampedX * clampedX))
+    const surfaceZ = Math.sqrt(
+      Math.max(0.035, canopyR * canopyR - clampedX * clampedX)
+    )
     const z = surfaceZ + BULB_RADIUS + 0.045
     const hookY = rigY + HOOK_DROP
 
@@ -176,12 +178,16 @@ export function buildBulbs(options: {
     const anchorZ = Math.cos(pinAngle) * Math.max(0.05, pinCanopyR - 0.09)
     const pinCurve = new THREE.QuadraticBezierCurve3(
       new THREE.Vector3(anchorX, hookY - 0.025, anchorZ),
-      new THREE.Vector3((anchorX + x) * 0.52, hookY + 0.048, (anchorZ + z) * 0.56),
-      hookPos,
+      new THREE.Vector3(
+        (anchorX + x) * 0.52,
+        hookY + 0.048,
+        (anchorZ + z) * 0.56
+      ),
+      hookPos
     )
     const pinMesh = new THREE.Mesh(
       track(new THREE.TubeGeometry(pinCurve, 12, 0.0085, 7, false)),
-      options.brassMaterial,
+      options.brassMaterial
     )
     group.add(pinMesh)
 
@@ -189,7 +195,7 @@ export function buildBulbs(options: {
     collar.position.set(
       Math.sin(pinAngle) * Math.max(0.06, pinCanopyR - 0.015),
       hookY - 0.012,
-      Math.cos(pinAngle) * Math.max(0.06, pinCanopyR - 0.015),
+      Math.cos(pinAngle) * Math.max(0.06, pinCanopyR - 0.015)
     )
     collar.rotation.x = Math.PI / 2
     collar.rotation.z = -pinAngle
@@ -215,7 +221,7 @@ export function buildBulbs(options: {
     const coreMat = track(
       new THREE.MeshBasicMaterial({
         color: emberColor.clone().lerp(litCoreColor, 0.16),
-      }),
+      })
     )
     const coreMesh = new THREE.Mesh(sharedCore, coreMat)
     coreMesh.position.y = -HOOK_DROP
@@ -233,7 +239,7 @@ export function buildBulbs(options: {
         reflectivity: 1,
         transparent: true,
         opacity: 0.87,
-      }),
+      })
     )
     const orbMesh = new THREE.Mesh(sharedSphere, glassMat)
     orbMesh.position.y = -HOOK_DROP
@@ -257,7 +263,7 @@ export function buildBulbs(options: {
         opacity: 0.14,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-      }),
+      })
     )
     const haloSprite = new THREE.Sprite(haloMat)
     haloSprite.position.set(0, -HOOK_DROP, 0.08)
@@ -272,7 +278,7 @@ export function buildBulbs(options: {
         opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-      }),
+      })
     )
     const ringSprite = new THREE.Sprite(ringMat)
     ringSprite.position.set(0, -HOOK_DROP, 0.12)
@@ -333,7 +339,12 @@ export function buildBulbs(options: {
     controlPoints.push(target.clone())
   }
 
-  const garlandCurve = new THREE.CatmullRomCurve3(controlPoints, false, 'centripetal', 0.45)
+  const garlandCurve = new THREE.CatmullRomCurve3(
+    controlPoints,
+    false,
+    'centripetal',
+    0.45
+  )
   const garlandMat = track(
     new THREE.MeshStandardMaterial({
       color: '#cfb06b',
@@ -343,11 +354,11 @@ export function buildBulbs(options: {
       roughness: 0.34,
       transparent: true,
       opacity: 0.72,
-    }),
+    })
   )
   const garlandMesh = new THREE.Mesh(
     track(new THREE.TubeGeometry(garlandCurve, 150, 0.009, 7, false)),
-    garlandMat,
+    garlandMat
   )
   group.add(garlandMesh)
 
@@ -369,22 +380,33 @@ export function buildBulbs(options: {
   }
 
   // Traveling spark sprites gliding along the brass wire between consecutive notes.
-  const wirePulses: WirePulse[] = Array.from({ length: MAX_WIRE_PULSES }, () => {
-    const mat = track(
-      new THREE.SpriteMaterial({
-        map: options.glowTexture,
-        color: '#ffebb2',
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    )
-    const sprite = new THREE.Sprite(mat)
-    sprite.visible = false
-    group.add(sprite)
-    return { active: false, uStart: 0, uEnd: 0, age: 0, duration: 0.34, sprite, mat }
-  })
+  const wirePulses: WirePulse[] = Array.from(
+    { length: MAX_WIRE_PULSES },
+    () => {
+      const mat = track(
+        new THREE.SpriteMaterial({
+          map: options.glowTexture,
+          color: '#ffebb2',
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+      const sprite = new THREE.Sprite(mat)
+      sprite.visible = false
+      group.add(sprite)
+      return {
+        active: false,
+        uStart: 0,
+        uEnd: 0,
+        age: 0,
+        duration: 0.34,
+        sprite,
+        mat,
+      }
+    }
+  )
 
   // Fixed pool of colored dynamic point lights allocated to the brightest ringing bulbs.
   const lightPool = Array.from({ length: LIGHT_POOL_SIZE }, () => {
@@ -431,7 +453,7 @@ export function buildBulbs(options: {
           gl_FragColor = vec4(vColor * alpha, alpha);
         }
       `,
-    }),
+    })
   )
   const motePoints = new THREE.Points(moteGeom, moteMat)
   motePoints.frustumCulled = false
@@ -468,20 +490,20 @@ export function buildBulbs(options: {
       mote.pos.set(
         origin.x + Math.cos(angle) * spread,
         origin.y - HOOK_DROP + (Math.random() - 0.3) * 0.12,
-        origin.z + 0.08 + Math.sin(angle) * spread * 0.6,
+        origin.z + 0.08 + Math.sin(angle) * spread * 0.6
       )
       mote.vel.set(
         Math.cos(angle) * 0.14,
         0.34 + Math.random() * 0.24,
-        0.04 + Math.random() * 0.08,
+        0.04 + Math.random() * 0.08
       )
       mote.color.copy(tint).lerp(new THREE.Color('#fff6dc'), 0.55)
     }
   }
 
   return {
-    hitMeshes: runtimes.map((r) => r.hitMesh),
-    orbAnchors: runtimes.map((r) => r.orbWorldAnchor),
+    hitMeshes: runtimes.map(r => r.hitMesh),
+    orbAnchors: runtimes.map(r => r.orbWorldAnchor),
     setHovered(index) {
       hoveredIndex = index
     },
@@ -490,14 +512,21 @@ export function buildBulbs(options: {
       if (!bulb) return
       const strength = THREE.MathUtils.clamp(velocity, 0.35, 1.15)
       bulb.flash = Math.min(1.2, 0.45 + strength * 0.78)
-      bulb.glow = Math.min(1.15, Math.max(bulb.glow * 0.45, 0) + strength * 0.92)
+      bulb.glow = Math.min(
+        1.15,
+        Math.max(bulb.glow * 0.45, 0) + strength * 0.92
+      )
       bulb.ringAge = 0
       // Gentle inward knock with tiny lateral pendulum kick.
       bulb.velX += -2.85 * strength
       bulb.velZ += (Math.random() - 0.5) * 3.1 * strength
       spawnMotes(bulb.pivot.position, bulb.litCoreColor)
 
-      if (lastTriggeredBulb >= 0 && lastTriggeredBulb !== index && clockNow - lastTriggeredAt < 2.8) {
+      if (
+        lastTriggeredBulb >= 0 &&
+        lastTriggeredBulb !== index &&
+        clockNow - lastTriggeredAt < 2.8
+      ) {
         const pulse = wirePulses[pulseCursor]!
         pulseCursor = (pulseCursor + 1) % MAX_WIRE_PULSES
         pulse.active = true
@@ -516,7 +545,11 @@ export function buildBulbs(options: {
 
       for (const bulb of runtimes) {
         const targetHover = bulb.index === hoveredIndex ? 1 : 0
-        bulb.hover = THREE.MathUtils.lerp(bulb.hover, targetHover, 1 - Math.exp(-dt * 12))
+        bulb.hover = THREE.MathUtils.lerp(
+          bulb.hover,
+          targetHover,
+          1 - Math.exp(-dt * 12)
+        )
 
         // Dual exponential envelope anchored to the Rust synthesizer's pitch-dependent tau.
         bulb.flash *= Math.exp(-dt / (bulb.decayTauSec * 0.22))
@@ -533,13 +566,25 @@ export function buildBulbs(options: {
         const visual = energy + bulb.hover * 0.22 + hint
         totalGlow += bulb.glow
 
-        colorTmp.copy(bulb.emberColor).lerp(bulb.litCoreColor, Math.min(1, 0.18 + visual * 0.96))
+        colorTmp
+          .copy(bulb.emberColor)
+          .lerp(bulb.litCoreColor, Math.min(1, 0.18 + visual * 0.96))
         bulb.coreMat.color.copy(colorTmp)
-        bulb.glassMat.emissiveIntensity = 0.1 + bulb.hover * 0.3 + hint * 0.45 + energy * 1.95
-        bulb.glassMat.opacity = THREE.MathUtils.clamp(0.89 - energy * 0.14, 0.72, 0.9)
+        bulb.glassMat.emissiveIntensity =
+          0.1 + bulb.hover * 0.3 + hint * 0.45 + energy * 1.95
+        bulb.glassMat.opacity = THREE.MathUtils.clamp(
+          0.89 - energy * 0.14,
+          0.72,
+          0.9
+        )
 
-        bulb.haloMat.opacity = Math.min(0.98, 0.12 + bulb.hover * 0.2 + hint * 0.28 + energy * 0.88)
-        bulb.haloSprite.scale.setScalar(0.52 + bulb.hover * 0.14 + energy * 1.24)
+        bulb.haloMat.opacity = Math.min(
+          0.98,
+          0.12 + bulb.hover * 0.2 + hint * 0.28 + energy * 0.88
+        )
+        bulb.haloSprite.scale.setScalar(
+          0.52 + bulb.hover * 0.14 + energy * 1.24
+        )
 
         if (bulb.ringAge < 0.44 && !reducedMotion) {
           bulb.ringAge += dt
@@ -557,8 +602,16 @@ export function buildBulbs(options: {
         const damp = 4.6
         bulb.velX += (-omegaSq * bulb.swingX - damp * bulb.velX) * dt
         bulb.velZ += (-omegaSq * bulb.swingZ - damp * bulb.velZ) * dt
-        bulb.swingX = THREE.MathUtils.clamp(bulb.swingX + bulb.velX * dt, -0.36, 0.36)
-        bulb.swingZ = THREE.MathUtils.clamp(bulb.swingZ + bulb.velZ * dt, -0.36, 0.36)
+        bulb.swingX = THREE.MathUtils.clamp(
+          bulb.swingX + bulb.velX * dt,
+          -0.36,
+          0.36
+        )
+        bulb.swingZ = THREE.MathUtils.clamp(
+          bulb.swingZ + bulb.velZ * dt,
+          -0.36,
+          0.36
+        )
 
         if (reducedMotion) {
           bulb.pivot.rotation.set(0, 0, 0)
@@ -567,7 +620,9 @@ export function buildBulbs(options: {
           bulb.pivot.rotation.z = bulb.swingZ
         }
         const scale = 1 + bulb.hover * 0.055 + bulb.flash * 0.085
-        bulb.pivot.scale.setScalar(reducedMotion ? 1 + bulb.hover * 0.04 : scale)
+        bulb.pivot.scale.setScalar(
+          reducedMotion ? 1 + bulb.hover * 0.04 : scale
+        )
       }
 
       garlandMat.emissiveIntensity = 0.05 + Math.min(0.45, totalGlow * 0.18)
@@ -585,7 +640,7 @@ export function buildBulbs(options: {
           light.position.set(
             bulb.pivot.position.x,
             bulb.pivot.position.y - HOOK_DROP,
-            bulb.pivot.position.z + 0.14,
+            bulb.pivot.position.z + 0.14
           )
         } else {
           light.intensity = 0
@@ -603,7 +658,11 @@ export function buildBulbs(options: {
         }
         const t = pulse.age / pulse.duration
         const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
-        const u = THREE.MathUtils.clamp(THREE.MathUtils.lerp(pulse.uStart, pulse.uEnd, eased), 0, 1)
+        const u = THREE.MathUtils.clamp(
+          THREE.MathUtils.lerp(pulse.uStart, pulse.uEnd, eased),
+          0,
+          1
+        )
         garlandCurve.getPointAt(u, wireTmp)
         pulse.sprite.visible = true
         pulse.sprite.position.copy(wireTmp)
@@ -613,7 +672,10 @@ export function buildBulbs(options: {
       }
 
       // Advance rising frost/gold motes.
-      moteMat.uniforms.uPixelRatio!.value = Math.min(window.devicePixelRatio || 1, 2)
+      moteMat.uniforms.uPixelRatio!.value = Math.min(
+        window.devicePixelRatio || 1,
+        2
+      )
       let anyMote = false
       for (let i = 0; i < MAX_MOTES; i++) {
         const mote = motes[i]!

@@ -15,7 +15,12 @@ function seededNoise(seed: number): () => number {
   }
 }
 
-function configureRepeat(texture: THREE.CanvasTexture, repeatX: number, repeatY: number, isColor: boolean) {
+function configureRepeat(
+  texture: THREE.CanvasTexture,
+  repeatX: number,
+  repeatY: number,
+  isColor: boolean
+) {
   texture.wrapS = THREE.RepeatWrapping
   texture.wrapT = THREE.RepeatWrapping
   texture.repeat.set(repeatX, repeatY)
@@ -79,10 +84,17 @@ export function createTurnedWoodTextures(options: {
         Math.sin(u * Math.PI * 4 - phaseB) * 0.014
       const ringCoord = (v + wobble) * options.ringDensity * Math.PI * 2
       const ring = 0.5 + 0.5 * Math.sin(ringCoord)
-      const fine = 0.5 + 0.5 * Math.sin(ringCoord * 3.7 + Math.cos(u * Math.PI * 6) * 0.9)
-      const micro = rowOffsets[(options.vertical ? x : y) % height]! * 0.6 + (rand() - 0.5) * 0.045
+      const fine =
+        0.5 + 0.5 * Math.sin(ringCoord * 3.7 + Math.cos(u * Math.PI * 6) * 0.9)
+      const micro =
+        rowOffsets[(options.vertical ? x : y) % height]! * 0.6 +
+        (rand() - 0.5) * 0.045
 
-      const wave = THREE.MathUtils.clamp(ring * 0.68 + fine * 0.24 + micro + 0.04, 0, 1)
+      const wave = THREE.MathUtils.clamp(
+        ring * 0.68 + fine * 0.24 + micro + 0.04,
+        0,
+        1
+      )
 
       if (wave < 0.5) {
         tmp.copy(grain).lerp(base, wave * 2)
@@ -100,7 +112,7 @@ export function createTurnedWoodTextures(options: {
       const rough = THREE.MathUtils.clamp(
         options.baseRoughness + (0.5 - wave) * options.roughnessSpread,
         0.12,
-        0.96,
+        0.96
       )
       const rByte = Math.round(rough * 255)
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rByte
@@ -178,7 +190,9 @@ export function createSnowBumpTexture(seed = 42): THREE.CanvasTexture {
       const broad = sample(u * grid, v * grid) * 0.55
       const med = sample((u * grid * 2) % grid, (v * grid * 2) % grid) * 0.28
       const grain = rand() * 0.17
-      const byte = Math.round(THREE.MathUtils.clamp(broad + med + grain, 0, 1) * 255)
+      const byte = Math.round(
+        THREE.MathUtils.clamp(broad + med + grain, 0, 1) * 255
+      )
       const idx = (y * size + x) * 4
       img.data[idx] = img.data[idx + 1] = img.data[idx + 2] = byte
       img.data[idx + 3] = 255
@@ -261,7 +275,10 @@ export function createChimeRingTexture(): THREE.CanvasTexture {
 /**
  * Generates a soft translucent disc shadow for grounding the music box base and figurines.
  */
-export function createContactShadowTexture(innerAlpha = 0.62, power = 1.9): THREE.CanvasTexture {
+export function createContactShadowTexture(
+  innerAlpha = 0.62,
+  power = 1.9
+): THREE.CanvasTexture {
   const size = 128
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
@@ -326,7 +343,9 @@ export function createBrassPlaqueTexture(label: string): THREE.CanvasTexture {
  * Builds a compact nocturnal studio light-box rendered through PMREMGenerator
  * so blown glass and faceted brass pick up crisp cool/warm highlights with zero external HDR assets.
  */
-export function createNocturnalEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function createNocturnalEnvironment(
+  renderer: THREE.WebGLRenderer
+): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer)
   pmrem.compileEquirectangularShader()
 
@@ -341,15 +360,45 @@ export function createNocturnalEnvironment(renderer: THREE.WebGLRenderer): THREE
     intensity: number
   }> = [
     // Cool moonlit overhead softbox (upper front-left)
-    { pos: [-5.5, 6.2, 5.2], rot: [0.68, -0.72, 0], size: [6.4, 4.4], color: '#dcecff', intensity: 2.3 },
+    {
+      pos: [-5.5, 6.2, 5.2],
+      rot: [0.68, -0.72, 0],
+      size: [6.4, 4.4],
+      color: '#dcecff',
+      intensity: 2.3,
+    },
     // Crisp winter rim strip (upper rear-right)
-    { pos: [6.5, 4.6, -4.5], rot: [0.42, 2.25, 0], size: [5.2, 3.0], color: '#9ccbe8', intensity: 1.9 },
+    {
+      pos: [6.5, 4.6, -4.5],
+      rot: [0.42, 2.25, 0],
+      size: [5.2, 3.0],
+      color: '#9ccbe8',
+      intensity: 1.9,
+    },
     // Warm parlor candle bounce card (low front-right)
-    { pos: [5.4, 1.4, 5.6], rot: [-0.15, 0.78, 0], size: [4.8, 2.8], color: '#ffdfb0', intensity: 1.45 },
+    {
+      pos: [5.4, 1.4, 5.6],
+      rot: [-0.15, 0.78, 0],
+      size: [4.8, 2.8],
+      color: '#ffdfb0',
+      intensity: 1.45,
+    },
     // Soft fill strip (mid left)
-    { pos: [-7.0, 2.0, -1.8], rot: [0, Math.PI / 2, 0], size: [5.4, 2.4], color: '#6b94b4', intensity: 0.9 },
+    {
+      pos: [-7.0, 2.0, -1.8],
+      rot: [0, Math.PI / 2, 0],
+      size: [5.4, 2.4],
+      color: '#6b94b4',
+      intensity: 0.9,
+    },
     // Warm lower timber bounce
-    { pos: [0, -4.8, 0], rot: [-Math.PI / 2, 0, 0], size: [11, 11], color: '#3b2b1e', intensity: 0.55 },
+    {
+      pos: [0, -4.8, 0],
+      rot: [-Math.PI / 2, 0, 0],
+      size: [11, 11],
+      color: '#3b2b1e',
+      intensity: 0.55,
+    },
   ]
 
   const disposables: Array<{ dispose: () => void }> = []

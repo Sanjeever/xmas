@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { BOUGHS, CANOPY_HEIGHT, type BoughTone } from '@/data/tree.ts'
-import { createContactShadowTexture, createTurnedWoodTextures } from './textures.ts'
+import {
+  createContactShadowTexture,
+  createTurnedWoodTextures,
+} from './textures.ts'
 
 export const CANOPY_SCALE = 1 / 115
 export const CANOPY_BOTTOM_Y = 0.95
@@ -25,22 +28,44 @@ const BOUGH_PALETTE: Record<
   BoughTone,
   { base: string; grain: string; highlight: string; seed: number }
 > = {
-  'bough-1': { base: '#214e46', grain: '#173a34', highlight: '#2e675d', seed: 101 },
-  'bough-2': { base: '#286056', grain: '#1c473f', highlight: '#377b6f', seed: 202 },
-  'bough-3': { base: '#246b42', grain: '#184e2f', highlight: '#338455', seed: 303 },
-  'bough-4': { base: '#34764f', grain: '#245739', highlight: '#458f63', seed: 404 },
+  'bough-1': {
+    base: '#214e46',
+    grain: '#173a34',
+    highlight: '#2e675d',
+    seed: 101,
+  },
+  'bough-2': {
+    base: '#286056',
+    grain: '#1c473f',
+    highlight: '#377b6f',
+    seed: 202,
+  },
+  'bough-3': {
+    base: '#246b42',
+    grain: '#184e2f',
+    highlight: '#338455',
+    seed: 303,
+  },
+  'bough-4': {
+    base: '#34764f',
+    grain: '#245739',
+    highlight: '#458f63',
+    seed: 404,
+  },
 }
 
-export const TIER_CONTOURS: readonly TierContour[] = BOUGHS.map((bough, index) => {
-  const outerRadius =
-    bough.tier === 1 ? 0.225 : (bough.width * CANOPY_SCALE) * 0.5
-  return {
-    tier: bough.tier,
-    centerY: CANOPY_TOP_Y - (index + 0.5) * TIER_HEIGHT,
-    halfH: TIER_HEIGHT * 0.52,
-    outerRadius,
+export const TIER_CONTOURS: readonly TierContour[] = BOUGHS.map(
+  (bough, index) => {
+    const outerRadius =
+      bough.tier === 1 ? 0.225 : bough.width * CANOPY_SCALE * 0.5
+    return {
+      tier: bough.tier,
+      centerY: CANOPY_TOP_Y - (index + 0.5) * TIER_HEIGHT,
+      halfH: TIER_HEIGHT * 0.52,
+      outerRadius,
+    }
   }
-})
+)
 
 /**
  * Returns the maximum radial extent of the turned-wood canopy around a vertical coordinate.
@@ -50,7 +75,10 @@ export function sampleCanopyRadiusAt(y: number, margin = 0.085): number {
   for (const contour of TIER_CONTOURS) {
     const dy = Math.abs(y - contour.centerY)
     if (dy <= contour.halfH + margin) {
-      const clamped = Math.min(Math.max(dy - margin * 0.45, 0) / contour.halfH, 1)
+      const clamped = Math.min(
+        Math.max(dy - margin * 0.45, 0) / contour.halfH,
+        1
+      )
       const capFactor = Math.sqrt(Math.max(0, 1 - clamped * clamped * 0.72))
       const r = contour.outerRadius * (0.42 + 0.58 * capFactor)
       if (r > maxR) {
@@ -61,7 +89,10 @@ export function sampleCanopyRadiusAt(y: number, margin = 0.085): number {
   return maxR
 }
 
-function createTierGeometry(contour: TierContour, upperRadius: number): THREE.LatheGeometry {
+function createTierGeometry(
+  contour: TierContour,
+  upperRadius: number
+): THREE.LatheGeometry {
   const { outerRadius, halfH, tier } = contour
   const points: THREE.Vector2[] = []
 
@@ -127,7 +158,10 @@ function createFrostAlphaTexture(): THREE.CanvasTexture {
   return tex
 }
 
-function createTierFrostRing(contour: TierContour, upperRadius: number): THREE.BufferGeometry {
+function createTierFrostRing(
+  contour: TierContour,
+  upperRadius: number
+): THREE.BufferGeometry {
   const { outerRadius, halfH, tier } = contour
   const radialSegs = 72
   const ringSegs = 6
@@ -182,7 +216,11 @@ function createTierFrostRing(contour: TierContour, upperRadius: number): THREE.B
   return geom
 }
 
-function createFacetedStarGeometry(outerR = 0.365, innerR = 0.148, depth = 0.135): THREE.BufferGeometry {
+function createFacetedStarGeometry(
+  outerR = 0.365,
+  innerR = 0.148,
+  depth = 0.135
+): THREE.BufferGeometry {
   const perimeter: Array<[number, number]> = []
   for (let i = 0; i < 10; i++) {
     const angle = Math.PI / 2 + (i * Math.PI) / 5
@@ -273,7 +311,7 @@ export interface BuiltMusicTree {
     dt: number,
     elapsed: number,
     starState: StarState,
-    reducedMotion: boolean,
+    reducedMotion: boolean
   ) => void
   dispose: () => void
 }
@@ -300,8 +338,8 @@ export function buildMusicTree(options: {
         map: shadowTex,
         transparent: true,
         depthWrite: false,
-      }),
-    ),
+      })
+    )
   )
   shadowPlane.rotation.x = -Math.PI / 2
   shadowPlane.position.y = PLATTER_BOTTOM_Y
@@ -313,11 +351,11 @@ export function buildMusicTree(options: {
       color: '#181e1d',
       roughness: 0.96,
       metalness: 0,
-    }),
+    })
   )
   const feltMesh = new THREE.Mesh(
     track(new THREE.CylinderGeometry(2.04, 2.02, 0.04, 64)),
-    feltMat,
+    feltMat
   )
   feltMesh.position.y = -0.58
   root.add(feltMesh)
@@ -328,7 +366,7 @@ export function buildMusicTree(options: {
       color: '#d9b462',
       metalness: 0.88,
       roughness: 0.26,
-    }),
+    })
   )
 
   // Oiled walnut platter.
@@ -343,7 +381,7 @@ export function buildMusicTree(options: {
       ringDensity: 5.5,
       repeatX: 3,
       repeatY: 2,
-    }),
+    })
   )
   const walnutMat = track(
     new THREE.MeshPhysicalMaterial({
@@ -355,9 +393,12 @@ export function buildMusicTree(options: {
       metalness: 0.02,
       clearcoat: 0.36,
       clearcoatRoughness: 0.34,
-    }),
+    })
   )
-  const platterMesh = new THREE.Mesh(track(createWalnutPlatterGeometry()), walnutMat)
+  const platterMesh = new THREE.Mesh(
+    track(createWalnutPlatterGeometry()),
+    walnutMat
+  )
   // Tuck the lathe UV seam cleanly to the back (-Z).
   platterMesh.rotation.y = Math.PI
   platterMesh.castShadow = true
@@ -367,7 +408,7 @@ export function buildMusicTree(options: {
   // Brass inlay rim & belly hairline band.
   const upperRim = new THREE.Mesh(
     track(new THREE.TorusGeometry(2.345, 0.022, 16, 96)),
-    brassMaterial,
+    brassMaterial
   )
   upperRim.rotation.x = Math.PI / 2
   upperRim.position.y = 0.028
@@ -375,7 +416,7 @@ export function buildMusicTree(options: {
 
   const bellyBand = new THREE.Mesh(
     track(new THREE.TorusGeometry(2.502, 0.012, 12, 96)),
-    brassMaterial,
+    brassMaterial
   )
   bellyBand.rotation.x = Math.PI / 2
   bellyBand.position.y = -0.265
@@ -384,7 +425,7 @@ export function buildMusicTree(options: {
   // Front subtle inlaid brass diamond escutcheon.
   const escutcheon = new THREE.Mesh(
     track(new THREE.OctahedronGeometry(0.055, 0)),
-    brassMaterial,
+    brassMaterial
   )
   escutcheon.scale.set(1.25, 0.72, 0.25)
   escutcheon.position.set(0, -0.265, 2.504)
@@ -398,7 +439,7 @@ export function buildMusicTree(options: {
 
   const bushing = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.115, 0.135, 0.06, 24)),
-    brassMaterial,
+    brassMaterial
   )
   bushing.rotation.z = Math.PI / 2
   bushing.position.x = 0.015
@@ -411,7 +452,7 @@ export function buildMusicTree(options: {
 
   const keyShaft = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.044, 0.052, 0.28, 20)),
-    brassMaterial,
+    brassMaterial
   )
   keyShaft.rotation.z = Math.PI / 2
   keyShaft.position.x = 0.14
@@ -436,7 +477,10 @@ export function buildMusicTree(options: {
     new THREE.Vector2(0.24, 0.048),
     new THREE.Vector2(0.195, 0.065),
   ]
-  const flange = new THREE.Mesh(track(new THREE.LatheGeometry(flangeProfile, 40)), brassMaterial)
+  const flange = new THREE.Mesh(
+    track(new THREE.LatheGeometry(flangeProfile, 40)),
+    brassMaterial
+  )
   flange.position.y = 0
   flange.receiveShadow = true
   treeRig.add(flange)
@@ -454,7 +498,7 @@ export function buildMusicTree(options: {
       repeatX: 2,
       repeatY: 1,
       vertical: true,
-    }),
+    })
   )
   const trunkMat = track(
     new THREE.MeshStandardMaterial({
@@ -464,12 +508,12 @@ export function buildMusicTree(options: {
       bumpScale: 0.015,
       roughness: 1,
       metalness: 0.02,
-    }),
+    })
   )
   const trunkHeight = CANOPY_BOTTOM_Y - TRUNK_PIVOT_Y + 0.09
   const trunkMesh = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.178, 0.215, trunkHeight, 36)),
-    trunkMat,
+    trunkMat
   )
   trunkMesh.position.y = trunkHeight * 0.5 + 0.01
   trunkMesh.castShadow = true
@@ -493,7 +537,7 @@ export function buildMusicTree(options: {
         ringDensity: 6,
         repeatX: 3,
         repeatY: 1,
-      }),
+      })
     )
     const mat = track(
       new THREE.MeshPhysicalMaterial({
@@ -505,7 +549,7 @@ export function buildMusicTree(options: {
         metalness: 0.01,
         clearcoat: 0.2,
         clearcoatRoughness: 0.42,
-      }),
+      })
     )
     boughMaterials.set(tone, mat)
   }
@@ -521,7 +565,7 @@ export function buildMusicTree(options: {
       depthWrite: false,
       roughness: 0.9,
       metalness: 0,
-    }),
+    })
   )
 
   BOUGHS.forEach((bough, index) => {
@@ -545,10 +589,11 @@ export function buildMusicTree(options: {
 
       const spacer = new THREE.Mesh(
         track(new THREE.TorusGeometry(upperRadius * 0.72, 0.009, 8, 48)),
-        brassMaterial,
+        brassMaterial
       )
       spacer.rotation.x = Math.PI / 2
-      spacer.position.y = contour.centerY + contour.halfH - 0.008 - TRUNK_PIVOT_Y
+      spacer.position.y =
+        contour.centerY + contour.halfH - 0.008 - TRUNK_PIVOT_Y
       treeRig.add(spacer)
     }
   })
@@ -563,7 +608,10 @@ export function buildMusicTree(options: {
     new THREE.Vector2(0.082, 0.17),
     new THREE.Vector2(0.044, 0.21),
   ]
-  const ferrule = new THREE.Mesh(track(new THREE.LatheGeometry(ferruleProfile, 32)), brassMaterial)
+  const ferrule = new THREE.Mesh(
+    track(new THREE.LatheGeometry(ferruleProfile, 32)),
+    brassMaterial
+  )
   ferrule.position.y = CANOPY_TOP_Y - 0.02 - TRUNK_PIVOT_Y
   treeRig.add(ferrule)
 
@@ -579,7 +627,7 @@ export function buildMusicTree(options: {
       emissiveIntensity: 0.08,
       metalness: 0.86,
       roughness: 0.21,
-    }),
+    })
   )
   const starMesh = new THREE.Mesh(track(createFacetedStarGeometry()), starMat)
   starMesh.castShadow = true
@@ -588,7 +636,7 @@ export function buildMusicTree(options: {
   // Generous invisible touch sphere for crisp pointer raycasting on the topper star.
   const starHitMesh = new THREE.Mesh(
     track(new THREE.SphereGeometry(0.46, 16, 12)),
-    track(new THREE.MeshBasicMaterial({ visible: false })),
+    track(new THREE.MeshBasicMaterial({ visible: false }))
   )
   starHitMesh.userData = { hitKind: 'star' }
   starGroup.add(starHitMesh)
@@ -601,7 +649,7 @@ export function buildMusicTree(options: {
       opacity: 0.18,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-    }),
+    })
   )
   const starGlow = new THREE.Sprite(starGlowMat)
   starGlow.scale.setScalar(1.35)
@@ -615,7 +663,7 @@ export function buildMusicTree(options: {
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-    }),
+    })
   )
   const starBeacon = new THREE.Sprite(starBeaconMat)
   starGroup.add(starBeacon)
@@ -628,7 +676,7 @@ export function buildMusicTree(options: {
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-    }),
+    })
   )
   const starBurst = new THREE.Sprite(starBurstMat)
   starGroup.add(starBurst)
@@ -673,7 +721,11 @@ export function buildMusicTree(options: {
 
       // Clockwork wind-up key gently turns while playing a melody.
       const targetKeyVel = starState === 'playing' && !reducedMotion ? 1.05 : 0
-      keyVelocity = THREE.MathUtils.lerp(keyVelocity, targetKeyVel, 1 - Math.exp(-dt * 4.5))
+      keyVelocity = THREE.MathUtils.lerp(
+        keyVelocity,
+        targetKeyVel,
+        1 - Math.exp(-dt * 4.5)
+      )
       keySpinner.rotation.x += keyVelocity * dt
 
       // Star luminance and micro motion mapped to semantic StarState.
@@ -686,7 +738,11 @@ export function buildMusicTree(options: {
       } else if (starState === 'playing') {
         targetGlow = 0.92
       }
-      glowSmoothed = THREE.MathUtils.lerp(glowSmoothed, targetGlow, 1 - Math.exp(-dt * 5.5))
+      glowSmoothed = THREE.MathUtils.lerp(
+        glowSmoothed,
+        targetGlow,
+        1 - Math.exp(-dt * 5.5)
+      )
       const totalEnergy = glowSmoothed + noteBoost * 0.48
 
       starMat.emissiveIntensity = 0.08 + totalEnergy * 1.05
@@ -703,7 +759,7 @@ export function buildMusicTree(options: {
       starMesh.rotation.y = THREE.MathUtils.lerp(
         starMesh.rotation.y,
         targetYaw,
-        1 - Math.exp(-dt * 4.2),
+        1 - Math.exp(-dt * 4.2)
       )
       const scalePulse = reducedMotion ? 1 : 1 + noteBoost * 0.08
       starMesh.scale.setScalar(scalePulse)

@@ -21,7 +21,7 @@ const props = withDefaults(
     showSummary: true,
     interactive: true,
     variant: 'dark',
-  },
+  }
 )
 
 const emit = defineEmits<{
@@ -31,7 +31,9 @@ const emit = defineEmits<{
 const sliderId = useId()
 const timeline = computed(() => getNoteOffsets(props.notes))
 const totalMs = computed(() => timeline.value.totalMs)
-const canScrub = computed(() => props.interactive && totalMs.value > 0 && !props.waiting)
+const canScrub = computed(
+  () => props.interactive && totalMs.value > 0 && !props.waiting
+)
 const dense = computed(() => props.notes.length > 36)
 
 const clampedElapsed = computed(() => {
@@ -109,39 +111,42 @@ function handleSeekInput(event: Event) {
         'is-dense': dense,
         'is-scrubbable': canScrub,
       },
-    ]"
-  >
+    ]">
     <div class="strip">
       <div class="staff" aria-hidden="true">
         <span
           v-for="row in STAFF_ROWS"
           :key="row"
           class="staff-line"
-          :style="{ top: `${14 + (row / 7) * 72}%` }"
-        />
+          :style="{ top: `${14 + (row / 7) * 72}%` }" />
         <span class="edge-tick is-start" />
         <span class="edge-tick is-end" />
-        <span class="swept-veil" :style="{ transform: `scaleX(${progress})` }" />
+        <span
+          class="swept-veil"
+          :style="{ transform: `scaleX(${progress})` }" />
         <span
           v-if="playing && !canScrub && notes.length > 1"
           class="passive-carrier"
-          :style="{ transform: `translateX(${progress * 100}%)` }"
-        >
+          :style="{ transform: `translateX(${progress * 100}%)` }">
           <span class="passive-needle" />
         </span>
         <span
           v-for="pin in pins"
           :key="pin.index"
           class="punch"
-          :class="[`tone-${pin.color}`, { 'is-active': pin.active, 'is-reached': pin.reached }]"
+          :class="[
+            `tone-${pin.color}`,
+            { 'is-active': pin.active, 'is-reached': pin.reached },
+          ]"
           :style="{
             left: `${pin.leftPct}%`,
             top: `${pin.topPct}%`,
-          }"
-        />
+          }" />
       </div>
 
-      <label v-if="canScrub" :for="sliderId" class="sr-only">旋律播放进度</label>
+      <label v-if="canScrub" :for="sliderId" class="sr-only">
+        旋律播放进度
+      </label>
       <input
         v-if="canScrub"
         :id="sliderId"
@@ -153,8 +158,7 @@ function handleSeekInput(event: Event) {
         :value="Math.round(clampedElapsed)"
         :aria-valuetext="scrubValueText"
         :style="sliderVars"
-        @input="handleSeekInput"
-      />
+        @input="handleSeekInput" />
     </div>
 
     <p v-if="showSummary && summaryText" class="summary">{{ summaryText }}</p>
@@ -219,14 +223,22 @@ function handleSeekInput(event: Event) {
 .swept-veil {
   position: absolute;
   inset: 10% 0;
-  background: linear-gradient(90deg, rgba(226, 190, 112, 0.03), rgba(226, 190, 112, 0.15));
+  background: linear-gradient(
+    90deg,
+    rgba(226, 190, 112, 0.03),
+    rgba(226, 190, 112, 0.15)
+  );
   transform-origin: left center;
   opacity: 0;
   transition: opacity 0.24s ease;
 }
 
 .is-paper .swept-veil {
-  background: linear-gradient(90deg, rgba(141, 109, 48, 0.04), rgba(141, 109, 48, 0.16));
+  background: linear-gradient(
+    90deg,
+    rgba(141, 109, 48, 0.04),
+    rgba(141, 109, 48, 0.16)
+  );
 }
 
 .is-playing .swept-veil {
@@ -361,7 +373,8 @@ function handleSeekInput(event: Event) {
 @supports not (opacity: progress(1, 0, 100)) {
   .scrub-input {
     --slider-progress: calc(
-      (var(--control-value) - var(--attr-min)) / max(1, (var(--attr-max) - var(--attr-min))) * 100%
+      (var(--control-value) - var(--attr-min)) /
+        max(1, (var(--attr-max) - var(--attr-min))) * 100%
     );
   }
 }
@@ -382,7 +395,9 @@ function handleSeekInput(event: Event) {
   appearance: none;
   inline-size: var(--slider-thumb-width);
   block-size: var(--slider-thumb-height);
-  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-height)) / 2 - 15px);
+  margin-block-start: calc(
+    (var(--slider-track-size) - var(--slider-thumb-height)) / 2 - 15px
+  );
   border: 0;
   border-radius: 1px;
   background: var(--slider-thumb-color);

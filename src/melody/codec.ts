@@ -33,7 +33,10 @@ export type DecodeResult =
 export function clampMessage(input: string): string {
   const trimmed = input.trim().replace(/\s+/g, ' ')
   const chars = Array.from(trimmed).slice(0, MAX_MESSAGE_CHARS)
-  while (chars.length > 0 && textEncoder.encode(chars.join('')).length > MAX_MESSAGE_BYTES) {
+  while (
+    chars.length > 0 &&
+    textEncoder.encode(chars.join('')).length > MAX_MESSAGE_BYTES
+  ) {
     chars.pop()
   }
   return chars.join('')
@@ -53,7 +56,8 @@ export function encodeMelody(gift: MelodyGift): string {
   }
 
   const message = clampMessage(gift.message)
-  const messageBytes = message.length > 0 ? textEncoder.encode(message) : new Uint8Array(0)
+  const messageBytes =
+    message.length > 0 ? textEncoder.encode(message) : new Uint8Array(0)
   const flags = messageBytes.length > 0 ? FLAG_HAS_MESSAGE : 0
   const bytes: number[] = [(FORMAT_VERSION << 4) | flags, notes.length]
 
@@ -66,7 +70,10 @@ export function encodeMelody(gift: MelodyGift): string {
       bytes.push(note)
       return
     }
-    const ticks = Math.min(Math.round(clampDeltaMs(event.dtMs) / TICK_MS), MAX_DECODE_TICKS)
+    const ticks = Math.min(
+      Math.round(clampDeltaMs(event.dtMs) / TICK_MS),
+      MAX_DECODE_TICKS
+    )
     if (ticks <= SHORT_TICK_MAX) {
       bytes.push((note << 4) | ticks)
     } else {
@@ -154,11 +161,17 @@ export function decodeMelody(token: string): DecodeResult {
     }
     const messageLen = bytes[cursor]!
     cursor += 1
-    if (messageLen === 0 || messageLen > MAX_MESSAGE_BYTES || cursor + messageLen > bytes.length) {
+    if (
+      messageLen === 0 ||
+      messageLen > MAX_MESSAGE_BYTES ||
+      cursor + messageLen > bytes.length
+    ) {
       return { ok: false, reason: 'invalid-message-length' }
     }
     try {
-      message = clampMessage(textDecoder.decode(bytes.subarray(cursor, cursor + messageLen)))
+      message = clampMessage(
+        textDecoder.decode(bytes.subarray(cursor, cursor + messageLen))
+      )
     } catch {
       return { ok: false, reason: 'invalid-utf8' }
     }
@@ -208,7 +221,10 @@ function bytesToBase64Url(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += chunkSize) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
   }
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+  return btoa(binary)
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
 }
 
 function base64UrlToBytes(token: string): Uint8Array {

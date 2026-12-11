@@ -1,5 +1,10 @@
 import * as THREE from 'three'
-import { CANOPY_BOTTOM_Y, CANOPY_TOP_Y, PLATTER_SNOW_RADIUS, TIER_CONTOURS } from './buildTree.ts'
+import {
+  CANOPY_BOTTOM_Y,
+  CANOPY_TOP_Y,
+  PLATTER_SNOW_RADIUS,
+  TIER_CONTOURS,
+} from './buildTree.ts'
 
 export const PLOW_ORBIT_RADIUS = 1.79
 
@@ -55,7 +60,10 @@ function createSnowMoundGeometry(): THREE.BufferGeometry {
 
       const rimOcclusion = THREE.MathUtils.smoothstep(frac, 0.84, 1)
       const trunkOcclusion = 1 - THREE.MathUtils.smoothstep(r, 0.2, 0.62)
-      vertTint.copy(crestTint).lerp(rimShade, rimOcclusion * 0.78).lerp(trunkShade, trunkOcclusion * 0.42)
+      vertTint
+        .copy(crestTint)
+        .lerp(rimShade, rimOcclusion * 0.78)
+        .lerp(trunkShade, trunkOcclusion * 0.42)
       colors[idx * 3] = vertTint.r
       colors[idx * 3 + 1] = vertTint.g
       colors[idx * 3 + 2] = vertTint.b
@@ -184,7 +192,12 @@ export interface BuiltSnow {
   moundGroup: THREE.Group
   airGroup: THREE.Group
   triggerCanopyShake: () => void
-  update: (dt: number, elapsed: number, paused: boolean, reducedMotion: boolean) => void
+  update: (
+    dt: number,
+    elapsed: number,
+    paused: boolean,
+    reducedMotion: boolean
+  ) => void
   dispose: () => void
 }
 
@@ -207,7 +220,7 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
       bumpScale: 0.022,
       roughness: 0.87,
       metalness: 0.01,
-    }),
+    })
   )
   const moundMesh = new THREE.Mesh(moundGeom, moundMat)
   moundMesh.receiveShadow = true
@@ -250,7 +263,13 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
 
   const airGeom = track(new THREE.BufferGeometry())
   airGeom.setAttribute('position', new THREE.BufferAttribute(flakePos, 3))
-  airGeom.setAttribute('aSize', new THREE.BufferAttribute(flakeParams.filter((_, i) => i % 3 === 2), 1))
+  airGeom.setAttribute(
+    'aSize',
+    new THREE.BufferAttribute(
+      flakeParams.filter((_, i) => i % 3 === 2),
+      1
+    )
+  )
   airGeom.setAttribute('aAlpha', new THREE.BufferAttribute(flakeAlpha, 1))
 
   const airMat = track(
@@ -288,7 +307,7 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
           gl_FragColor = vec4(0.92, 0.95, 0.99, alpha);
         }
       `,
-    }),
+    })
   )
   const airPoints = new THREE.Points(airGeom, airMat)
   airPoints.frustumCulled = false
@@ -324,7 +343,7 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
           gl_FragColor = vec4(0.94, 0.97, 1.0, a);
         }
       `,
-    }),
+    })
   )
   const burstPoints = new THREE.Points(burstGeom, burstMat)
   burstPoints.frustumCulled = false
@@ -348,26 +367,34 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
       for (let i = 0; i < 24; i++) {
         const flake = burstFlakes[burstCursor]!
         burstCursor = (burstCursor + 1) % BURST_COUNT
-        const contour = TIER_CONTOURS[1 + Math.floor(Math.random() * (TIER_CONTOURS.length - 1))]!
+        const contour =
+          TIER_CONTOURS[
+            1 + Math.floor(Math.random() * (TIER_CONTOURS.length - 1))
+          ]!
         const angle = (Math.random() - 0.5) * Math.PI * 1.4
         const radius = contour.outerRadius * (0.72 + Math.random() * 0.28)
         flake.age = 0
         flake.life = 1.15 + Math.random() * 0.75
         flake.pos.set(
           Math.sin(angle) * radius,
-          THREE.MathUtils.clamp(contour.centerY + contour.halfH * 0.72, CANOPY_BOTTOM_Y, CANOPY_TOP_Y),
-          Math.cos(angle) * radius,
+          THREE.MathUtils.clamp(
+            contour.centerY + contour.halfH * 0.72,
+            CANOPY_BOTTOM_Y,
+            CANOPY_TOP_Y
+          ),
+          Math.cos(angle) * radius
         )
         flake.vel.set(
           Math.sin(angle) * (0.18 + Math.random() * 0.24),
           0.12 - Math.random() * 0.18,
-          Math.cos(angle) * (0.12 + Math.random() * 0.18),
+          Math.cos(angle) * (0.12 + Math.random() * 0.18)
         )
       }
     },
     update(dt, elapsed, paused, reducedMotion) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const sparkleUniforms = (sparkles.material as THREE.ShaderMaterial).uniforms
+      const sparkleUniforms = (sparkles.material as THREE.ShaderMaterial)
+        .uniforms
       sparkleUniforms.uPixelRatio!.value = dpr
       sparkleUniforms.uTime!.value = reducedMotion ? 0 : elapsed
       airMat.uniforms.uPixelRatio!.value = dpr
@@ -381,11 +408,16 @@ export function buildSnow(options: { snowBump: THREE.Texture }): BuiltSnow {
         for (let i = 0; i < flakeCount; i++) {
           const speed = flakeParams[i * 3]!
           const phase = flakeParams[i * 3 + 1]!
-          let x = arr[i * 3]! + (Math.sin(snowClock * 0.62 + phase) * 0.16 + 0.045) * dt
+          let x =
+            arr[i * 3]! +
+            (Math.sin(snowClock * 0.62 + phase) * 0.16 + 0.045) * dt
           let y = arr[i * 3 + 1]! - speed * dt
           if (y < wrapMinY) {
             y += wrapHeight
-            x = ((x + halfW + Math.sin(phase) * 1.7) % wrapWidth + wrapWidth) % wrapWidth - halfW
+            x =
+              ((((x + halfW + Math.sin(phase) * 1.7) % wrapWidth) + wrapWidth) %
+                wrapWidth) -
+              halfW
           }
           if (x > halfW) x -= wrapWidth
           else if (x < -halfW) x += wrapWidth

@@ -1,4 +1,9 @@
-import type { BellWasmExports, SynthCommand, WorkletInMessage, WorkletOutMessage } from './wasm-types.ts'
+import type {
+  BellWasmExports,
+  SynthCommand,
+  WorkletInMessage,
+  WorkletOutMessage,
+} from './wasm-types.ts'
 
 declare const sampleRate: number
 
@@ -8,13 +13,13 @@ declare class AudioWorkletProcessor {
   process(
     inputs: Float32Array[][],
     outputs: Float32Array[][],
-    parameters: Record<string, Float32Array>,
+    parameters: Record<string, Float32Array>
   ): boolean
 }
 
 declare function registerProcessor(
   name: string,
-  processorCtor: new (options?: unknown) => AudioWorkletProcessor,
+  processorCtor: new (options?: unknown) => AudioWorkletProcessor
 ): void
 
 const BLOCK_SIZE = 128
@@ -84,7 +89,11 @@ class BellSynthProcessor extends AudioWorkletProcessor {
   private dispatch(exports: BellWasmExports, command: SynthCommand) {
     switch (command.type) {
       case 'bell':
-        exports.synth_trigger_bell(command.noteIndex, command.velocity, command.pan)
+        exports.synth_trigger_bell(
+          command.noteIndex,
+          command.velocity,
+          command.pan
+        )
         break
       case 'star':
         exports.synth_trigger_star()
@@ -98,7 +107,10 @@ class BellSynthProcessor extends AudioWorkletProcessor {
     }
   }
 
-  override process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+  override process(
+    _inputs: Float32Array[][],
+    outputs: Float32Array[][]
+  ): boolean {
     const output = outputs[0]
     if (!output || output.length === 0) {
       return true

@@ -18,9 +18,11 @@
   color-scheme: dark;
 
   /* Typography */
-  --font-display: 'XmasSerif', 'Source Han Serif SC', 'Noto Serif CJK SC', 'Noto Serif SC',
+  --font-display:
+    'XmasSerif', 'Source Han Serif SC', 'Noto Serif CJK SC', 'Noto Serif SC',
     'Songti SC', 'STSong', Georgia, serif;
-  --font-body: ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB',
+  --font-body:
+    ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei UI', sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 

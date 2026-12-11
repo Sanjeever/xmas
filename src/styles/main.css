@@ -22,7 +22,12 @@ body {
   background-image:
     radial-gradient(48% 36% at 50% 44%, var(--room-warmth), transparent 72%),
     radial-gradient(95% 80% at 50% 52%, transparent 44%, var(--room-edge) 100%),
-    linear-gradient(180deg, var(--room-zenith) 0%, var(--room-mid) 56%, var(--room-horizon) 100%);
+    linear-gradient(
+      180deg,
+      var(--room-zenith) 0%,
+      var(--room-mid) 56%,
+      var(--room-horizon) 100%
+    );
   background-attachment: fixed;
 }
 

@@ -5,13 +5,23 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = resolve(root, 'crates/bell-synth/Cargo.toml')
-const built = resolve(root, 'crates/bell-synth/target/wasm32-unknown-unknown/release/bell_synth.wasm')
+const built = resolve(
+  root,
+  'crates/bell-synth/target/wasm32-unknown-unknown/release/bell_synth.wasm'
+)
 const output = resolve(root, 'src/assets/bell_synth.wasm')
 
 execFileSync(
   'cargo',
-  ['build', '--manifest-path', manifest, '--target', 'wasm32-unknown-unknown', '--release'],
-  { stdio: 'inherit' },
+  [
+    'build',
+    '--manifest-path',
+    manifest,
+    '--target',
+    'wasm32-unknown-unknown',
+    '--release',
+  ],
+  { stdio: 'inherit' }
 )
 
 mkdirSync(dirname(output), { recursive: true })

@@ -77,7 +77,9 @@ const shareMessage = computed({
   },
 })
 
-const activeDurationMs = computed(() => getNoteOffsets(activeNotes.value).totalMs)
+const activeDurationMs = computed(
+  () => getNoteOffsets(activeNotes.value).totalMs
+)
 
 const shareUrl = computed(() => {
   if (mode.value !== 'compose' || activeNotes.value.length === 0) {
@@ -90,13 +92,18 @@ const shareUrl = computed(() => {
 })
 
 const giftWaiting = computed(
-  () => mode.value === 'gift' && !hasOpenedGift.value && !isPlaying.value && !isPaused.value,
+  () =>
+    mode.value === 'gift' &&
+    !hasOpenedGift.value &&
+    !isPlaying.value &&
+    !isPaused.value
 )
 
 const labelsMode = computed<'visible' | 'quiet' | 'hidden'>(() => {
   if (labelsPinned.value === true) return 'visible'
   if (labelsPinned.value === false) return 'hidden'
-  if (mode.value === 'compose' && activeNotes.value.length === 0) return 'visible'
+  if (mode.value === 'compose' && activeNotes.value.length === 0)
+    return 'visible'
   return 'quiet'
 })
 
@@ -158,7 +165,8 @@ const player = createMelodyPlayer({
 })
 
 function reportAudioFailure() {
-  audioError.value = '铃声引擎未能启动，请检查浏览器音频权限或 WebAssembly 支持。'
+  audioError.value =
+    '铃声引擎未能启动，请检查浏览器音频权限或 WebAssembly 支持。'
 }
 
 function toggleLabels() {
@@ -234,7 +242,10 @@ function closeShareDialog() {
 
 function checkSnowmanMelody(noteIndex: number) {
   if (snowmanVisible.value) return
-  recentNotes = [...recentNotes.slice(-(SNOWMAN_SECRET_SEQUENCE.length - 1)), noteIndex]
+  recentNotes = [
+    ...recentNotes.slice(-(SNOWMAN_SECRET_SEQUENCE.length - 1)),
+    noteIndex,
+  ]
   const matched =
     recentNotes.length === SNOWMAN_SECRET_SEQUENCE.length &&
     recentNotes.every((note, idx) => note === SNOWMAN_SECRET_SEQUENCE[idx])
@@ -507,8 +518,7 @@ onUnmounted(() => {
       @play-bulb="handlePlayBulb"
       @press-star="handlePressStar"
       @tap-trunk="handleTapTrunk"
-      @greet-snowman="handleGreetSnowman"
-    />
+      @greet-snowman="handleGreetSnowman" />
 
     <header class="topbar">
       <div class="brand">
@@ -521,8 +531,7 @@ onUnmounted(() => {
           v-if="giftWaiting"
           type="button"
           class="text-action"
-          @click="switchToCompose"
-        >
+          @click="switchToCompose">
           我来弹一首
         </button>
 
@@ -531,21 +540,34 @@ onUnmounted(() => {
           ref="pickerRef"
           :selected="selectedSong"
           @select="selectSong"
-          @open-change="setPickerOpen"
-        />
+          @open-change="setPickerOpen" />
 
         <button
           type="button"
           class="icon-button"
-          :class="{ 'is-active': labelsMode === 'visible', 'is-muted': labelsMode === 'hidden' }"
+          :class="{
+            'is-active': labelsMode === 'visible',
+            'is-muted': labelsMode === 'hidden',
+          }"
           :aria-pressed="labelsMode === 'visible'"
           :aria-label="labelsMode === 'visible' ? '隐藏标号' : '显示标号'"
           :title="labelsMode === 'visible' ? '隐藏标号' : '显示标号'"
-          @click="toggleLabels"
-        >
-          <svg viewBox="0 0 20 20" class="icon-svg" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
-            <path d="M7.5 4.2 6.2 15.8M13.8 4.2 12.5 15.8M4.3 7.8h11.6M3.8 12.4h11.6" stroke-linecap="round" />
-            <path v-if="labelsMode === 'hidden'" d="M3.5 3.5 16.5 16.5" stroke-width="1.6" stroke-linecap="round" />
+          @click="toggleLabels">
+          <svg
+            viewBox="0 0 20 20"
+            class="icon-svg"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.45"
+            aria-hidden="true">
+            <path
+              d="M7.5 4.2 6.2 15.8M13.8 4.2 12.5 15.8M4.3 7.8h11.6M3.8 12.4h11.6"
+              stroke-linecap="round" />
+            <path
+              v-if="labelsMode === 'hidden'"
+              d="M3.5 3.5 16.5 16.5"
+              stroke-width="1.6"
+              stroke-linecap="round" />
           </svg>
         </button>
 
@@ -556,21 +578,31 @@ onUnmounted(() => {
           :aria-pressed="snowPaused"
           :aria-label="snowPaused ? '继续飘雪' : '暂停飘雪'"
           :title="snowPaused ? '继续飘雪' : '暂停飘雪'"
-          @click="snowPaused = !snowPaused"
-        >
-          <svg viewBox="0 0 20 20" class="icon-svg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          @click="snowPaused = !snowPaused">
+          <svg
+            viewBox="0 0 20 20"
+            class="icon-svg"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            aria-hidden="true">
             <path
               d="M10 2.7v14.6M3.7 6.35l12.6 7.3M16.3 6.35l-12.6 7.3M8.3 4.5 10 6.1l1.7-1.6M8.3 15.5 10 13.9l1.7 1.6"
               stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path v-if="snowPaused" d="M3.5 3.5 16.5 16.5" stroke-width="1.65" stroke-linecap="round" />
+              stroke-linejoin="round" />
+            <path
+              v-if="snowPaused"
+              d="M3.5 3.5 16.5 16.5"
+              stroke-width="1.65"
+              stroke-linecap="round" />
           </svg>
         </button>
       </div>
     </header>
 
-    <p v-if="mode === 'gift' && giftMessage" class="dedication">{{ giftMessage }}</p>
+    <p v-if="mode === 'gift' && giftMessage" class="dedication">
+      {{ giftMessage }}
+    </p>
 
     <p class="sr-only" role="status">{{ snowmanNotice }}</p>
 
@@ -593,8 +625,7 @@ onUnmounted(() => {
             :active-index="-1"
             waiting
             :interactive="false"
-            :show-summary="false"
-          />
+            :show-summary="false" />
           <button type="button" class="invite-button" @click="handlePressStar">
             点亮树顶星，聆听这段旋律
           </button>
@@ -606,15 +637,20 @@ onUnmounted(() => {
             :elapsed-ms="playbackElapsedMs"
             :playing="isPlaying || isPaused"
             :active-index="activePlaybackIndex"
-            @seek="handleSeek"
-          />
+            @seek="handleSeek" />
           <div class="action-bar">
             <div class="action-group">
-              <button type="button" class="text-action" @click="handlePressStar">
+              <button
+                type="button"
+                class="text-action"
+                @click="handlePressStar">
                 {{ transportLabel }}
               </button>
             </div>
-            <button type="button" class="primary-button" @click="switchToCompose">
+            <button
+              type="button"
+              class="primary-button"
+              @click="switchToCompose">
               回寄一首
             </button>
           </div>
@@ -625,7 +661,9 @@ onUnmounted(() => {
         <div v-if="activeNotes.length === 0" class="empty-bar">
           <p class="whisper">轻点树灯，弹一段旋律寄给朋友</p>
           <span class="dot-sep" aria-hidden="true">·</span>
-          <button type="button" class="inline-link" @click="openSongPicker">选首曲子</button>
+          <button type="button" class="inline-link" @click="openSongPicker">
+            选首曲子
+          </button>
         </div>
 
         <template v-else>
@@ -635,24 +673,46 @@ onUnmounted(() => {
             :elapsed-ms="playbackElapsedMs"
             :playing="isPlaying || isPaused"
             :active-index="activePlaybackIndex"
-            @seek="handleSeek"
-          />
+            @seek="handleSeek" />
           <div class="action-bar">
             <div class="action-group">
-              <button type="button" class="text-action" @click="handlePressStar">
+              <button
+                type="button"
+                class="text-action"
+                @click="handlePressStar">
                 {{ transportLabel }}
               </button>
               <span class="bar-divider" aria-hidden="true" />
               <template v-if="!selectedSong">
-                <button type="button" class="text-action" @click="undoLastNote">撤回</button>
-                <button type="button" class="text-action" @click="clearRecording">清空</button>
+                <button type="button" class="text-action" @click="undoLastNote">
+                  撤回
+                </button>
+                <button
+                  type="button"
+                  class="text-action"
+                  @click="clearRecording">
+                  清空
+                </button>
               </template>
               <template v-else>
-                <button type="button" class="text-action" @click="openSongPicker">换曲</button>
-                <button type="button" class="text-action" @click="returnToDraft">返回自弹</button>
+                <button
+                  type="button"
+                  class="text-action"
+                  @click="openSongPicker">
+                  换曲
+                </button>
+                <button
+                  type="button"
+                  class="text-action"
+                  @click="returnToDraft">
+                  返回自弹
+                </button>
               </template>
             </div>
-            <button type="button" class="primary-button" @click="openShareDialog">
+            <button
+              type="button"
+              class="primary-button"
+              @click="openShareDialog">
               封存寄出
             </button>
           </div>
@@ -672,8 +732,7 @@ onUnmounted(() => {
       :preview-elapsed-ms="playbackElapsedMs"
       :preview-active-index="activePlaybackIndex"
       @close="closeShareDialog"
-      @toggle-preview="toggleSharePreview"
-    />
+      @toggle-preview="toggleSharePreview" />
   </div>
 </template>
 
@@ -811,7 +870,10 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.42rem;
   inline-size: min(calc(100% - 2rem), 432px);
-  padding-block-end: max(clamp(1.1rem, 3.2dvh, 2rem), env(safe-area-inset-bottom));
+  padding-block-end: max(
+    clamp(1.1rem, 3.2dvh, 2rem),
+    env(safe-area-inset-bottom)
+  );
   pointer-events: none;
   z-index: 10;
 }

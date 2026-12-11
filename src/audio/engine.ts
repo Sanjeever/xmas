@@ -1,6 +1,11 @@
 import bellWasmUrl from '../assets/bell_synth.wasm?url'
 import workletUrl from './bell-worklet.ts?worker&url'
-import type { BellWasmExports, SynthCommand, WorkletInMessage, WorkletOutMessage } from './wasm-types.ts'
+import type {
+  BellWasmExports,
+  SynthCommand,
+  WorkletInMessage,
+  WorkletOutMessage,
+} from './wasm-types.ts'
 
 const WORKLET_PROCESSOR = 'bell-synth-processor'
 const RENDER_BLOCK = 128
@@ -30,7 +35,7 @@ export class BellAudioEngine {
       return
     }
     if (!this.readyPromise) {
-      this.readyPromise = this.initialize().catch((err) => {
+      this.readyPromise = this.initialize().catch(err => {
         this.readyPromise = null
         throw err
       })
@@ -41,7 +46,11 @@ export class BellAudioEngine {
     }
   }
 
-  async playBell(noteIndex: number, pan: number, velocity = 0.88): Promise<void> {
+  async playBell(
+    noteIndex: number,
+    pan: number,
+    velocity = 0.88
+  ): Promise<void> {
     await this.sendCommand({ type: 'bell', noteIndex, velocity, pan })
   }
 
@@ -75,15 +84,19 @@ export class BellAudioEngine {
   private loadWasmBytes(): Promise<ArrayBuffer> {
     if (!this.wasmBytesPromise) {
       this.wasmBytesPromise = fetch(bellWasmUrl)
-        .then(async (response) => {
+        .then(async response => {
           if (!response.ok) {
-            throw new Error(`HTTP ${response.status} while loading bell synthesizer`)
+            throw new Error(
+              `HTTP ${response.status} while loading bell synthesizer`
+            )
           }
           return response.arrayBuffer()
         })
-        .catch((err) => {
+        .catch(err => {
           this.wasmBytesPromise = null
-          throw new Error('Failed to load WebAssembly bell synthesizer', { cause: err })
+          throw new Error('Failed to load WebAssembly bell synthesizer', {
+            cause: err,
+          })
         })
     }
     return this.wasmBytesPromise
@@ -108,14 +121,16 @@ export class BellAudioEngine {
       this.context = context
     } catch (err) {
       await context.close().catch(() => {})
-      throw new Error('Failed to start WebAssembly bell audio engine', { cause: err })
+      throw new Error('Failed to start WebAssembly bell audio engine', {
+        cause: err,
+      })
     }
   }
 }
 
 async function createWorkletBackend(
   context: AudioContext,
-  wasmBytes: ArrayBuffer,
+  wasmBytes: ArrayBuffer
 ): Promise<SynthBackend> {
   await context.audioWorklet.addModule(workletUrl)
   const node = new AudioWorkletNode(context, WORKLET_PROCESSOR, {
@@ -157,7 +172,7 @@ async function createWorkletBackend(
  */
 async function createBufferedBackend(
   context: AudioContext,
-  wasmBytes: ArrayBuffer,
+  wasmBytes: ArrayBuffer
 ): Promise<SynthBackend> {
   const { instance } = await WebAssembly.instantiate(wasmBytes.slice(0), {})
   const exports = instance.exports as BellWasmExports
@@ -183,7 +198,11 @@ async function createBufferedBackend(
       exports.synth_init(sampleRate)
       switch (command.type) {
         case 'bell':
-          exports.synth_trigger_bell(command.noteIndex, command.velocity, command.pan)
+          exports.synth_trigger_bell(
+            command.noteIndex,
+            command.velocity,
+            command.pan
+          )
           break
         case 'star':
           exports.synth_trigger_star()

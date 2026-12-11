@@ -16,12 +16,15 @@ export interface BuiltSnowplow {
     dt: number,
     started: boolean,
     paused: boolean,
-    reducedMotion: boolean,
+    reducedMotion: boolean
   ) => void
   dispose: () => void
 }
 
-function createTrackArcGeometry(radius: number, halfWidth: number): THREE.BufferGeometry {
+function createTrackArcGeometry(
+  radius: number,
+  halfWidth: number
+): THREE.BufferGeometry {
   const positions = new Float32Array((TRACK_SEGMENTS + 1) * 2 * 3)
   const indices: number[] = []
 
@@ -84,7 +87,10 @@ function createCurvedBladeGeometry(): THREE.ExtrudeGeometry {
   return geom
 }
 
-function createSnowMoundCluster(material: THREE.Material, disposables: Array<{ dispose: () => void }>): THREE.Group {
+function createSnowMoundCluster(
+  material: THREE.Material,
+  disposables: Array<{ dispose: () => void }>
+): THREE.Group {
   const cluster = new THREE.Group()
   const puffs: Array<[number, number, number, number, number, number]> = [
     [0, 0.036, 0, 0.075, 0.052, 0.11],
@@ -128,11 +134,18 @@ export function buildSnowplow(options: {
       transparent: true,
       opacity: 0.42,
       depthWrite: false,
-    }),
+    })
   )
-  const innerTrackGeom = track(createTrackArcGeometry(PLOW_ORBIT_RADIUS - WHEEL_HALF_SPAN, 0.022))
-  const outerTrackGeom = track(createTrackArcGeometry(PLOW_ORBIT_RADIUS + WHEEL_HALF_SPAN, 0.022))
-  root.add(new THREE.Mesh(innerTrackGeom, trackMat), new THREE.Mesh(outerTrackGeom, trackMat))
+  const innerTrackGeom = track(
+    createTrackArcGeometry(PLOW_ORBIT_RADIUS - WHEEL_HALF_SPAN, 0.022)
+  )
+  const outerTrackGeom = track(
+    createTrackArcGeometry(PLOW_ORBIT_RADIUS + WHEEL_HALF_SPAN, 0.022)
+  )
+  root.add(
+    new THREE.Mesh(innerTrackGeom, trackMat),
+    new THREE.Mesh(outerTrackGeom, trackMat)
+  )
 
   const snowHeapMat = track(
     new THREE.MeshStandardMaterial({
@@ -140,7 +153,7 @@ export function buildSnowplow(options: {
       bumpMap: options.snowBump,
       bumpScale: 0.01,
       roughness: 0.88,
-    }),
+    })
   )
 
   // Persistent snowdrift left near the right rim after the plow drops its load.
@@ -148,7 +161,11 @@ export function buildSnowplow(options: {
   const dropFrontAngle = DROP_ANGLE - 0.165
   const dropX = Math.cos(dropFrontAngle) * (PLOW_ORBIT_RADIUS + 0.03)
   const dropZ = Math.sin(dropFrontAngle) * (PLOW_ORBIT_RADIUS + 0.03)
-  droppedDrift.position.set(dropX, sampleSnowHeight(dropX, dropZ) - 0.005, dropZ)
+  droppedDrift.position.set(
+    dropX,
+    sampleSnowHeight(dropX, dropZ) - 0.005,
+    dropZ
+  )
   droppedDrift.rotation.y = Math.PI / 2 - dropFrontAngle
   droppedDrift.scale.setScalar(0.001)
   droppedDrift.visible = false
@@ -162,18 +179,34 @@ export function buildSnowplow(options: {
   const shadowTex = track(createContactShadowTexture(0.56, 2.0))
   const truckShadow = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.62, 0.34)),
-    track(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })),
+    track(
+      new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+      })
+    )
   )
   truckShadow.rotation.x = -Math.PI / 2
   truckShadow.position.set(0.02, 0.008, 0)
   truck.add(truckShadow)
 
-  const chassisMat = track(new THREE.MeshStandardMaterial({ color: '#24303a', roughness: 0.72 }))
+  const chassisMat = track(
+    new THREE.MeshStandardMaterial({ color: '#24303a', roughness: 0.72 })
+  )
   const bedMat = track(
-    new THREE.MeshPhysicalMaterial({ color: '#9a3933', roughness: 0.36, clearcoat: 0.55 }),
+    new THREE.MeshPhysicalMaterial({
+      color: '#9a3933',
+      roughness: 0.36,
+      clearcoat: 0.55,
+    })
   )
   const cabMat = track(
-    new THREE.MeshPhysicalMaterial({ color: '#c44e42', roughness: 0.32, clearcoat: 0.65 }),
+    new THREE.MeshPhysicalMaterial({
+      color: '#c44e42',
+      roughness: 0.32,
+      clearcoat: 0.65,
+    })
   )
   const glassMat = track(
     new THREE.MeshPhysicalMaterial({
@@ -182,11 +215,25 @@ export function buildSnowplow(options: {
       emissiveIntensity: 0.25,
       roughness: 0.16,
       clearcoat: 1,
-    }),
+    })
   )
-  const steelMat = track(new THREE.MeshStandardMaterial({ color: '#bac8cf', metalness: 0.72, roughness: 0.32 }))
-  const tireMat = track(new THREE.MeshStandardMaterial({ color: '#1a242c', roughness: 0.88 }))
-  const hubMat = track(new THREE.MeshStandardMaterial({ color: '#a8b6bd', metalness: 0.65, roughness: 0.35 }))
+  const steelMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#bac8cf',
+      metalness: 0.72,
+      roughness: 0.32,
+    })
+  )
+  const tireMat = track(
+    new THREE.MeshStandardMaterial({ color: '#1a242c', roughness: 0.88 })
+  )
+  const hubMat = track(
+    new THREE.MeshStandardMaterial({
+      color: '#a8b6bd',
+      metalness: 0.65,
+      roughness: 0.35,
+    })
+  )
   const lampMat = track(new THREE.MeshBasicMaterial({ color: '#ffebb0' }))
   const beaconMat = track(
     new THREE.MeshStandardMaterial({
@@ -194,48 +241,75 @@ export function buildSnowplow(options: {
       emissive: '#f2b64e',
       emissiveIntensity: 0.9,
       roughness: 0.25,
-    }),
+    })
   )
 
-  const chassis = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.042, 0.18)), chassisMat)
+  const chassis = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.42, 0.042, 0.18)),
+    chassisMat
+  )
   chassis.position.set(-0.02, 0.072, 0)
   chassis.castShadow = true
   truck.add(chassis)
 
-  const bed = new THREE.Mesh(track(new THREE.BoxGeometry(0.17, 0.088, 0.19)), bedMat)
+  const bed = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.17, 0.088, 0.19)),
+    bedMat
+  )
   bed.position.set(-0.145, 0.128, 0)
   bed.castShadow = true
   truck.add(bed)
 
-  const bedSnow = new THREE.Mesh(track(new THREE.SphereGeometry(0.082, 14, 10)), snowHeapMat)
+  const bedSnow = new THREE.Mesh(
+    track(new THREE.SphereGeometry(0.082, 14, 10)),
+    snowHeapMat
+  )
   bedSnow.scale.set(0.95, 0.34, 0.96)
   bedSnow.position.set(-0.145, 0.175, 0)
   truck.add(bedSnow)
 
-  const cabLower = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.095, 0.195)), cabMat)
+  const cabLower = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.24, 0.095, 0.195)),
+    cabMat
+  )
   cabLower.position.set(0.055, 0.132, 0)
   cabLower.castShadow = true
   truck.add(cabLower)
 
-  const cabTop = new THREE.Mesh(track(new THREE.BoxGeometry(0.165, 0.088, 0.185)), cabMat)
+  const cabTop = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.165, 0.088, 0.185)),
+    cabMat
+  )
   cabTop.position.set(0.02, 0.215, 0)
   cabTop.castShadow = true
   truck.add(cabTop)
 
-  const roofSnow = new THREE.Mesh(track(new THREE.SphereGeometry(0.09, 14, 10)), snowHeapMat)
+  const roofSnow = new THREE.Mesh(
+    track(new THREE.SphereGeometry(0.09, 14, 10)),
+    snowHeapMat
+  )
   roofSnow.scale.set(0.96, 0.22, 1.02)
   roofSnow.position.set(0.02, 0.262, 0)
   truck.add(roofSnow)
 
-  const beacon = new THREE.Mesh(track(new THREE.CylinderGeometry(0.018, 0.022, 0.026, 12)), beaconMat)
+  const beacon = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.018, 0.022, 0.026, 12)),
+    beaconMat
+  )
   beacon.position.set(-0.01, 0.285, 0)
   truck.add(beacon)
 
-  const windshield = new THREE.Mesh(track(new THREE.BoxGeometry(0.171, 0.06, 0.148)), glassMat)
+  const windshield = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.171, 0.06, 0.148)),
+    glassMat
+  )
   windshield.position.set(0.025, 0.215, 0)
   truck.add(windshield)
 
-  const sideWindows = new THREE.Mesh(track(new THREE.BoxGeometry(0.125, 0.058, 0.191)), glassMat)
+  const sideWindows = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.125, 0.058, 0.191)),
+    glassMat
+  )
   sideWindows.position.set(0.018, 0.215, 0)
   truck.add(sideWindows)
 
@@ -270,7 +344,7 @@ export function buildSnowplow(options: {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
-    }),
+    })
   )
   const lampGlowMat = track(
     new THREE.SpriteMaterial({
@@ -280,7 +354,7 @@ export function buildSnowplow(options: {
       opacity: 0.72,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-    }),
+    })
   )
   for (const side of [-0.064, 0.064]) {
     const lamp = new THREE.Mesh(lampGeom, lampMat)
@@ -303,8 +377,17 @@ export function buildSnowplow(options: {
 
   // Four wheels rotated accurately from arc displacement.
   const wheels: THREE.Group[] = []
-  const tireGeom = track(new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.042, 18))
-  const hubGeom = track(new THREE.CylinderGeometry(WHEEL_RADIUS * 0.52, WHEEL_RADIUS * 0.52, 0.046, 12))
+  const tireGeom = track(
+    new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.042, 18)
+  )
+  const hubGeom = track(
+    new THREE.CylinderGeometry(
+      WHEEL_RADIUS * 0.52,
+      WHEEL_RADIUS * 0.52,
+      0.046,
+      12
+    )
+  )
   for (const x of [-0.12, 0.11]) {
     for (const z of [-WHEEL_HALF_SPAN, WHEEL_HALF_SPAN]) {
       const wheel = new THREE.Group()
@@ -329,8 +412,14 @@ export function buildSnowplow(options: {
     if (t < 0.76) {
       const k = t / 0.76
       const eased =
-        k < 0.18 ? (k * k) / 0.36 : k - 0.09 + 0.09 * Math.sin(((k - 0.18) / 0.82) * Math.PI * 0.5)
-      return THREE.MathUtils.lerp(START_ANGLE, DROP_ANGLE, THREE.MathUtils.clamp(eased, 0, 1))
+        k < 0.18
+          ? (k * k) / 0.36
+          : k - 0.09 + 0.09 * Math.sin(((k - 0.18) / 0.82) * Math.PI * 0.5)
+      return THREE.MathUtils.lerp(
+        START_ANGLE,
+        DROP_ANGLE,
+        THREE.MathUtils.clamp(eased, 0, 1)
+      )
     }
     if (t < 0.84) {
       // Brief pause while depositing the piled snowdrift.
@@ -410,7 +499,11 @@ export function buildSnowplow(options: {
         wheel.rotation.z -= arcDelta / WHEEL_RADIUS
       }
 
-      const trackFraction = THREE.MathUtils.clamp((START_ANGLE - angle) / (START_ANGLE - END_ANGLE), 0, 1)
+      const trackFraction = THREE.MathUtils.clamp(
+        (START_ANGLE - angle) / (START_ANGLE - END_ANGLE),
+        0,
+        1
+      )
       const segCount = Math.floor(trackFraction * TRACK_SEGMENTS)
       innerTrackGeom.setDrawRange(0, segCount * 6)
       outerTrackGeom.setDrawRange(0, segCount * 6)
@@ -421,7 +514,9 @@ export function buildSnowplow(options: {
         pushedLoad.scale.setScalar(loadScale)
       } else if (t < 0.84) {
         const k = (t - 0.76) / 0.08
-        pushedLoad.scale.setScalar(Math.max(0.001, THREE.MathUtils.lerp(1.08, 0.001, k)))
+        pushedLoad.scale.setScalar(
+          Math.max(0.001, THREE.MathUtils.lerp(1.08, 0.001, k))
+        )
         pushedLoad.visible = k < 0.95
         droppedDrift.visible = true
         droppedDrift.scale.setScalar(THREE.MathUtils.lerp(0.05, 1.06, k))

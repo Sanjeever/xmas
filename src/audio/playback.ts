@@ -98,21 +98,27 @@ export function createMelodyPlayer(callbacks: PlaybackCallbacks): MelodyPlayer {
       timers.push(timerId)
     }
 
-    const endTimerId = window.setTimeout(() => {
-      if (currentRun !== runId) {
-        return
-      }
-      stop()
-      callbacks.onProgress(totalMs, totalMs)
-      callbacks.onComplete()
-    }, Math.max(0, totalMs + TAIL_LINGER_MS - positionMs))
+    const endTimerId = window.setTimeout(
+      () => {
+        if (currentRun !== runId) {
+          return
+        }
+        stop()
+        callbacks.onProgress(totalMs, totalMs)
+        callbacks.onComplete()
+      },
+      Math.max(0, totalMs + TAIL_LINGER_MS - positionMs)
+    )
     timers.push(endTimerId)
 
     const tick = () => {
       if (currentRun !== runId) {
         return
       }
-      const elapsed = Math.min(Math.max(0, performance.now() - startAt), totalMs)
+      const elapsed = Math.min(
+        Math.max(0, performance.now() - startAt),
+        totalMs
+      )
       callbacks.onProgress(elapsed, totalMs)
       if (elapsed < totalMs) {
         rafId = window.requestAnimationFrame(tick)

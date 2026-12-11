@@ -148,7 +148,10 @@ function handleDialogClose() {
   emit('close')
 }
 
-function isOutsideDialog(event: PointerEvent, dialog: HTMLDialogElement): boolean {
+function isOutsideDialog(
+  event: PointerEvent,
+  dialog: HTMLDialogElement
+): boolean {
   const rect = dialog.getBoundingClientRect()
   return (
     event.clientX < rect.left ||
@@ -172,10 +175,18 @@ function handleBackdropPointerUp(event: PointerEvent) {
 }
 
 function handleCommandEvent(event: Event) {
-  const commandEvent = event as Event & { command?: string; source?: Element | null }
+  const commandEvent = event as Event & {
+    command?: string
+    source?: Element | null
+  }
   if (commandEvent.command !== '--copy') return
   const button = copyButtonRef.value
-  if (!button || commandEvent.source !== button || !(event.target instanceof HTMLElement)) return
+  if (
+    !button ||
+    commandEvent.source !== button ||
+    !(event.target instanceof HTMLElement)
+  )
+    return
   void copyTarget(button, event.target)
 }
 
@@ -192,7 +203,7 @@ function handleCopyClickFallback(event: MouseEvent) {
 
 watch(
   () => props.open,
-  (isOpen) => {
+  isOpen => {
     const dialog = dialogRef.value
     if (!dialog) return
     if (isOpen && !dialog.open) {
@@ -202,7 +213,7 @@ watch(
     } else if (!isOpen && dialog.open) {
       requestClose()
     }
-  },
+  }
 )
 
 onMounted(() => {
@@ -240,14 +251,22 @@ onUnmounted(() => {
     closedby="any"
     :aria-labelledby="titleId"
     @cancel="handleDialogCancel"
-    @close="handleDialogClose"
-  >
+    @close="handleDialogClose">
     <div class="dialog-shell">
       <header class="dialog-header">
         <h1 :id="titleId" class="dialog-title">封存这段旋律</h1>
-        <button type="button" class="close-button" aria-label="关闭" @click="requestClose">
+        <button
+          type="button"
+          class="close-button"
+          aria-label="关闭"
+          @click="requestClose">
           <svg viewBox="0 0 20 20" class="close-icon" aria-hidden="true">
-            <path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            <path
+              d="M5 5l10 10M15 5 5 15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round" />
           </svg>
         </button>
       </header>
@@ -260,7 +279,9 @@ onUnmounted(() => {
             <span class="postcard-year">2026</span>
           </div>
 
-          <p class="postcard-message" :class="{ 'is-placeholder': isPlaceholderPreview }">
+          <p
+            class="postcard-message"
+            :class="{ 'is-placeholder': isPlaceholderPreview }">
             {{ previewText }}
           </p>
 
@@ -271,16 +292,32 @@ onUnmounted(() => {
             :active-index="previewActiveIndex"
             :interactive="false"
             :show-summary="false"
-            variant="paper"
-          />
+            variant="paper" />
 
           <div class="postcard-foot">
             <span class="postcard-meta">{{ metaLabel }}</span>
-            <button type="button" class="preview-button" @click="emit('toggle-preview')">
-              <svg v-if="previewPlaying" viewBox="0 0 16 16" class="preview-icon" aria-hidden="true">
-                <rect x="3.5" y="3.5" width="9" height="9" rx="1" fill="currentColor" />
+            <button
+              type="button"
+              class="preview-button"
+              @click="emit('toggle-preview')">
+              <svg
+                v-if="previewPlaying"
+                viewBox="0 0 16 16"
+                class="preview-icon"
+                aria-hidden="true">
+                <rect
+                  x="3.5"
+                  y="3.5"
+                  width="9"
+                  height="9"
+                  rx="1"
+                  fill="currentColor" />
               </svg>
-              <svg v-else viewBox="0 0 16 16" class="preview-icon" aria-hidden="true">
+              <svg
+                v-else
+                viewBox="0 0 16 16"
+                class="preview-icon"
+                aria-hidden="true">
                 <path d="M4.5 3.2 12.6 8l-8.1 4.8Z" fill="currentColor" />
               </svg>
               <span>{{ previewPlaying ? '停止' : '试听' }}</span>
@@ -293,7 +330,9 @@ onUnmounted(() => {
         <div class="field-group">
           <div class="field-row">
             <label :for="messageId" class="field-label">附一句话</label>
-            <span class="char-count">{{ charCount }} / {{ MAX_MESSAGE_CHARS }}</span>
+            <span class="char-count">
+              {{ charCount }} / {{ MAX_MESSAGE_CHARS }}
+            </span>
           </div>
           <input
             :id="messageId"
@@ -304,8 +343,7 @@ onUnmounted(() => {
             :maxlength="MAX_MESSAGE_CHARS"
             autocomplete="off"
             placeholder="平安夜快乐"
-            @input="handleMessageInput"
-          />
+            @input="handleMessageInput" />
         </div>
 
         <div class="field-group">
@@ -317,34 +355,46 @@ onUnmounted(() => {
               class="link-input"
               readonly
               :value="shareUrl"
-              @focus="selectLink"
-            />
+              @focus="selectLink" />
             <span class="copy-wrap">
               <button
                 ref="copyButtonRef"
                 type="button"
                 class="copy-button"
-                v-bind="{ command: '--copy', commandfor: linkId }"
-              >
-                <svg v-if="copied" viewBox="0 0 20 20" class="btn-icon" aria-hidden="true">
+                v-bind="{ command: '--copy', commandfor: linkId }">
+                <svg
+                  v-if="copied"
+                  viewBox="0 0 20 20"
+                  class="btn-icon"
+                  aria-hidden="true">
                   <path
                     d="M4.5 10.4 8.2 14l7.3-7.8"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.8"
                     stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
+                    stroke-linejoin="round" />
                 </svg>
-                <svg v-else viewBox="0 0 20 20" class="btn-icon" aria-hidden="true">
-                  <rect x="7" y="7" width="9" height="9" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5" />
+                <svg
+                  v-else
+                  viewBox="0 0 20 20"
+                  class="btn-icon"
+                  aria-hidden="true">
+                  <rect
+                    x="7"
+                    y="7"
+                    width="9"
+                    height="9"
+                    rx="1.6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5" />
                   <path
                     d="M13 7V5a1.6 1.6 0 0 0-1.6-1.6H5A1.6 1.6 0 0 0 3.4 5v6.4A1.6 1.6 0 0 0 5 13h2"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
+                    stroke-linecap="round" />
                 </svg>
                 <span>复制链接</span>
               </button>
@@ -356,10 +406,18 @@ onUnmounted(() => {
               class="share-button"
               aria-label="系统分享"
               title="分享"
-              @click="handleNativeShare"
-            >
-              <svg viewBox="0 0 20 20" class="btn-icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <path d="M10 12.5V3.8M6.5 7 10 3.5 13.5 7M4.5 11.5v4a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-4" stroke-linecap="round" stroke-linejoin="round" />
+              @click="handleNativeShare">
+              <svg
+                viewBox="0 0 20 20"
+                class="btn-icon"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                aria-hidden="true">
+                <path
+                  d="M10 12.5V3.8M6.5 7 10 3.5 13.5 7M4.5 11.5v4a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round" />
               </svg>
             </button>
           </div>
@@ -487,8 +545,12 @@ dialog.share-dialog[open]:where(:not([data-closing]))::backdrop {
 .postcard {
   padding: 0.55rem;
   border-radius: var(--radius-md);
-  background:
-    radial-gradient(120% 90% at 15% 0%, #f6f0e4 0%, var(--surface-card-paper) 68%, #e4d9c6 100%);
+  background: radial-gradient(
+    120% 90% at 15% 0%,
+    #f6f0e4 0%,
+    var(--surface-card-paper) 68%,
+    #e4d9c6 100%
+  );
   color: var(--surface-card-ink);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.72),
@@ -709,7 +771,9 @@ dialog.share-dialog[open]:where(:not([data-closing]))::backdrop {
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
 
   @media (prefers-reduced-motion: no-preference) {
     transform: translateY(4px);

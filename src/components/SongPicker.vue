@@ -18,11 +18,11 @@ const panelRef = ref<HTMLElement | null>(null)
 const panelId = useId()
 const isOpen = ref(false)
 
-const options = SONGS.map((song) => ({
+const options = SONGS.map(song => ({
   song,
   opening: song.notes
     .slice(0, 6)
-    .map((note) => note.note + 1)
+    .map(note => note.note + 1)
     .join(' '),
   seconds: Math.round(getNoteOffsets(song.notes).totalMs / 1000),
 }))
@@ -50,7 +50,9 @@ function onBeforeToggle(event: Event) {
 defineExpose({
   open() {
     const panel = panelRef.value as
-      | (HTMLElement & { showPopover: (options?: { source?: HTMLElement }) => void })
+      | (HTMLElement & {
+          showPopover: (options?: { source?: HTMLElement }) => void
+        })
       | null
     if (!panel) return
     if (triggerRef.value) {
@@ -71,10 +73,18 @@ defineExpose({
       :class="{ 'is-active': isOpen || Boolean(selected) }"
       :popovertarget="panelId"
       aria-label="曲单"
-      title="曲单"
-    >
-      <svg viewBox="0 0 20 20" class="trigger-icon" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
-        <path d="M8 14.2V4.8l8-1.9v9.2M8 7.9l8-1.9" stroke-linecap="round" stroke-linejoin="round" />
+      title="曲单">
+      <svg
+        viewBox="0 0 20 20"
+        class="trigger-icon"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.45"
+        aria-hidden="true">
+        <path
+          d="M8 14.2V4.8l8-1.9v9.2M8 7.9l8-1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round" />
         <ellipse cx="5.7" cy="14.5" rx="2.3" ry="1.8" />
         <ellipse cx="13.7" cy="12.6" rx="2.3" ry="1.8" />
       </svg>
@@ -86,13 +96,21 @@ defineExpose({
       popover="auto"
       aria-label="曲单"
       class="songs-panel"
-      @beforetoggle="onBeforeToggle"
-    >
+      @beforetoggle="onBeforeToggle">
       <header class="panel-header">
         <h2 class="panel-title">曲单</h2>
-        <button type="button" class="panel-close" aria-label="关闭曲单" @click="hidePanel">
+        <button
+          type="button"
+          class="panel-close"
+          aria-label="关闭曲单"
+          @click="hidePanel">
           <svg viewBox="0 0 20 20" class="close-svg" aria-hidden="true">
-            <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+            <path
+              d="M5.5 5.5l9 9M14.5 5.5l-9 9"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.45"
+              stroke-linecap="round" />
           </svg>
         </button>
       </header>
@@ -104,8 +122,7 @@ defineExpose({
           class="song-row"
           :class="{ 'is-selected': selected?.title === song.title }"
           :aria-label="`试听${song.title}`"
-          @click="choose(song)"
-        >
+          @click="choose(song)">
           <span class="song-indicator" aria-hidden="true" />
           <span class="song-title">{{ song.title }}</span>
           <span class="song-opening" aria-hidden="true">{{ opening }}</span>
@@ -170,7 +187,10 @@ defineExpose({
     inset: auto;
     margin: 0.55rem 0 0;
     position-area: block-end span-inline-start;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
     inline-size: min(332px, 90vw);
   }
 }
@@ -201,7 +221,9 @@ defineExpose({
     }
   }
 
-  .songs-panel:is(:popover-open, .\:popover-open):where(:not([data-closing]))::backdrop {
+  .songs-panel:is(:popover-open, .\:popover-open):where(
+      :not([data-closing])
+    )::backdrop {
     background-color: rgba(5, 9, 14, 0.42);
 
     @starting-style {

@@ -1,5 +1,8 @@
 import * as THREE from 'three'
-import { createBrassPlaqueTexture, createContactShadowTexture } from './textures.ts'
+import {
+  createBrassPlaqueTexture,
+  createContactShadowTexture,
+} from './textures.ts'
 import { sampleSnowHeight } from './buildSnow.ts'
 
 // Seated snugly inside the front-right snow shelf, clear of the plow lane at r = 1.79.
@@ -11,23 +14,37 @@ export interface BuiltSnowman {
   hitMesh: THREE.Mesh
   anchor: THREE.Object3D
   triggerHop: () => void
-  update: (dt: number, elapsed: number, visible: boolean, reducedMotion: boolean) => void
+  update: (
+    dt: number,
+    elapsed: number,
+    visible: boolean,
+    reducedMotion: boolean
+  ) => void
   dispose: () => void
 }
 
 function buildTwigArm(material: THREE.Material, mirror: number): THREE.Group {
   const arm = new THREE.Group()
-  const main = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.16, 4, 8), material)
+  const main = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.011, 0.16, 4, 8),
+    material
+  )
   main.position.set(0, 0.085, 0)
   main.castShadow = true
   arm.add(main)
 
-  const twigA = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.045, 3, 6), material)
+  const twigA = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.008, 0.045, 3, 6),
+    material
+  )
   twigA.position.set(0.022 * mirror, 0.145, 0.006)
   twigA.rotation.z = -0.62 * mirror
   arm.add(twigA)
 
-  const twigB = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.04, 3, 6), material)
+  const twigB = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.008, 0.04, 3, 6),
+    material
+  )
   twigB.position.set(-0.02 * mirror, 0.135, -0.005)
   twigB.rotation.z = 0.72 * mirror
   arm.add(twigB)
@@ -59,7 +76,13 @@ export function buildSnowman(options: {
   const shadowTex = track(createContactShadowTexture(0.5, 2.2))
   const shadow = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.56, 0.56)),
-    track(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })),
+    track(
+      new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+      })
+    )
   )
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.007
@@ -75,49 +98,52 @@ export function buildSnowman(options: {
       bumpScale: 0.008,
       roughness: 0.84,
       metalness: 0,
-    }),
+    })
   )
   const eyeMat = track(
     new THREE.MeshPhysicalMaterial({
       color: '#1b2933',
       roughness: 0.12,
       clearcoat: 1,
-    }),
+    })
   )
   const noseMat = track(
     new THREE.MeshStandardMaterial({
       color: '#ec8d6e',
       roughness: 0.55,
-    }),
+    })
   )
   const blushMat = track(
     new THREE.MeshStandardMaterial({
       color: '#f1bec4',
       roughness: 0.82,
-    }),
+    })
   )
   const buttonMat = track(
     new THREE.MeshPhysicalMaterial({
       color: '#dc6862',
       roughness: 0.24,
       clearcoat: 0.7,
-    }),
+    })
   )
   const armMat = track(
     new THREE.MeshStandardMaterial({
       color: '#bd7a59',
       roughness: 0.78,
-    }),
+    })
   )
   const mouthMat = track(
     new THREE.MeshStandardMaterial({
       color: '#b8948e',
       roughness: 0.7,
-    }),
+    })
   )
 
   // Plump lower belly.
-  const belly = new THREE.Mesh(track(new THREE.SphereGeometry(0.215, 32, 24)), bodyMat)
+  const belly = new THREE.Mesh(
+    track(new THREE.SphereGeometry(0.215, 32, 24)),
+    bodyMat
+  )
   belly.scale.set(1.04, 0.92, 0.96)
   belly.position.y = 0.185
   belly.castShadow = true
@@ -125,7 +151,10 @@ export function buildSnowman(options: {
   figure.add(belly)
 
   // Wide round head echoing the 2022 silhouette.
-  const head = new THREE.Mesh(track(new THREE.SphereGeometry(0.195, 32, 24)), bodyMat)
+  const head = new THREE.Mesh(
+    track(new THREE.SphereGeometry(0.195, 32, 24)),
+    bodyMat
+  )
   head.scale.set(1.12, 0.88, 0.98)
   head.position.y = 0.445
   head.castShadow = true
@@ -151,7 +180,10 @@ export function buildSnowman(options: {
   figure.add(leftBlush, rightBlush)
 
   // Rounded coral carrot nose facing slightly right-forward.
-  const nose = new THREE.Mesh(track(new THREE.ConeGeometry(0.024, 0.088, 16)), noseMat)
+  const nose = new THREE.Mesh(
+    track(new THREE.ConeGeometry(0.024, 0.088, 16)),
+    noseMat
+  )
   nose.position.set(0.004, 0.442, 0.215)
   nose.rotation.x = Math.PI * 0.48
   nose.rotation.z = -0.14
@@ -159,7 +191,10 @@ export function buildSnowman(options: {
   figure.add(nose)
 
   // Tiny quiet smile curve.
-  const mouth = new THREE.Mesh(track(new THREE.TorusGeometry(0.024, 0.0055, 8, 16, Math.PI * 0.72)), mouthMat)
+  const mouth = new THREE.Mesh(
+    track(new THREE.TorusGeometry(0.024, 0.0055, 8, 16, Math.PI * 0.72)),
+    mouthMat
+  )
   mouth.position.set(0.0, 0.408, 0.184)
   mouth.rotation.z = Math.PI * 1.14
   figure.add(mouth)
@@ -182,10 +217,10 @@ export function buildSnowman(options: {
   rightArm.position.set(0.202, 0.265, 0.02)
   rightArm.rotation.z = -0.82
   figure.add(leftArm, rightArm)
-  leftArm.traverse((obj) => {
+  leftArm.traverse(obj => {
     if (obj instanceof THREE.Mesh) disposables.push(obj.geometry)
   })
-  rightArm.traverse((obj) => {
+  rightArm.traverse(obj => {
     if (obj instanceof THREE.Mesh) disposables.push(obj.geometry)
   })
 
@@ -196,21 +231,27 @@ export function buildSnowman(options: {
       map: plaqueTex,
       metalness: 0.78,
       roughness: 0.3,
-    }),
+    })
   )
-  const plaqueBase = new THREE.Mesh(track(new THREE.BoxGeometry(0.21, 0.08, 0.016)), options.brassMaterial)
+  const plaqueBase = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.21, 0.08, 0.016)),
+    options.brassMaterial
+  )
   plaqueBase.position.set(0, 0.042, 0.275)
   plaqueBase.rotation.x = -0.56
   plaqueBase.castShadow = true
   root.add(plaqueBase)
 
-  const plaqueFace = new THREE.Mesh(track(new THREE.PlaneGeometry(0.196, 0.068)), plaqueMat)
+  const plaqueFace = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(0.196, 0.068)),
+    plaqueMat
+  )
   plaqueFace.position.z = 0.009
   plaqueBase.add(plaqueFace)
 
   const hitMesh = new THREE.Mesh(
     track(new THREE.SphereGeometry(0.38, 12, 10)),
-    track(new THREE.MeshBasicMaterial({ visible: false })),
+    track(new THREE.MeshBasicMaterial({ visible: false }))
   )
   hitMesh.position.y = 0.34
   hitMesh.userData = { hitKind: 'snowman' }
@@ -263,7 +304,11 @@ export function buildSnowman(options: {
       }
 
       figure.position.y = (1 - Math.min(reveal, 1)) * -0.26 + hopY
-      figure.scale.set(clampedScale * stretchX, clampedScale * stretchY, clampedScale * stretchX)
+      figure.scale.set(
+        clampedScale * stretchX,
+        clampedScale * stretchY,
+        clampedScale * stretchX
+      )
       plaqueBase.scale.setScalar(Math.min(1, clampedScale))
 
       if (!reducedMotion) {

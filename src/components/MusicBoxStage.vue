@@ -33,7 +33,7 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 const starBtnRef = ref<HTMLButtonElement | null>(null)
 const trunkBtnRef = ref<HTMLButtonElement | null>(null)
 const snowmanBtnRef = ref<HTMLButtonElement | null>(null)
-const bulbBtnRefs = new Array<HTMLButtonElement | null>(BULBS.length).fill(null)
+const bulbBtnRefs = BULBS.map((): HTMLButtonElement | null => null)
 
 const webglUnavailable = ref(false)
 const contextLost = ref(false)
@@ -115,8 +115,10 @@ function onBulbPointerDown(event: PointerEvent, index: number) {
   let velocity = 0.92
   if (btn) {
     const rect = btn.getBoundingClientRect()
-    const dx = (event.clientX - (rect.left + rect.width * 0.5)) / (rect.width * 0.5)
-    const dy = (event.clientY - (rect.top + rect.height * 0.5)) / (rect.height * 0.5)
+    const dx =
+      (event.clientX - (rect.left + rect.width * 0.5)) / (rect.width * 0.5)
+    const dy =
+      (event.clientY - (rect.top + rect.height * 0.5)) / (rect.height * 0.5)
     const dist = Math.min(1, Math.hypot(dx, dy))
     velocity = Number((1.0 - dist * 0.2).toFixed(2))
   }
@@ -136,14 +138,18 @@ function onBulbClick(event: MouseEvent, index: number) {
   }
 }
 
-function onTargetPointerDown(event: PointerEvent, kind: 'star' | 'trunk' | 'snowman') {
+function onTargetPointerDown(
+  event: PointerEvent,
+  kind: 'star' | 'trunk' | 'snowman'
+) {
   if (event.pointerType === 'mouse' && event.button !== 0) return
   pendingTap = kind
 }
 
 function onTargetClick(event: MouseEvent, kind: 'star' | 'trunk' | 'snowman') {
   // Pointer activation completes inside onStagePointerUp so orbit drags never misfire clicks.
-  if (event.detail !== 0 && !webglUnavailable.value && !contextLost.value) return
+  if (event.detail !== 0 && !webglUnavailable.value && !contextLost.value)
+    return
   fireTap(kind)
 }
 
@@ -175,7 +181,10 @@ function onStagePointerMove(event: PointerEvent) {
   }
 
   if (activePointerId !== event.pointerId) return
-  const dist = Math.hypot(event.clientX - pressStartX, event.clientY - pressStartY)
+  const dist = Math.hypot(
+    event.clientX - pressStartX,
+    event.clientY - pressStartY
+  )
   if (!dragMoved && dist >= DRAG_THRESHOLD_PX) {
     dragMoved = true
     pendingTap = null
@@ -214,7 +223,11 @@ function showDetailTag(index: number): boolean {
   if (props.labelsMode === 'hidden') {
     return hoveredBulb.value === index || focusedBulb.value === index
   }
-  return hoveredBulb.value === index || focusedBulb.value === index || Boolean(recentBulbs.value[index])
+  return (
+    hoveredBulb.value === index ||
+    focusedBulb.value === index ||
+    Boolean(recentBulbs.value[index])
+  )
 }
 
 const FALLBACK_BOUGH_FILL: Record<string, string> = {
@@ -252,7 +265,7 @@ watch(
   ],
   () => {
     sceneHandle?.syncState(buildSnapshot())
-  },
+  }
 )
 
 const onReducedMotionChange = (event: MediaQueryListEvent) => {
@@ -310,14 +323,12 @@ onUnmounted(() => {
     @pointermove="onStagePointerMove"
     @pointerup="finishPointer($event, false)"
     @pointercancel="finishPointer($event, true)"
-    @pointerleave="onStagePointerLeave"
-  >
+    @pointerleave="onStagePointerLeave">
     <canvas
       v-show="!webglUnavailable && !contextLost"
       ref="canvasRef"
       class="scene-canvas"
-      aria-hidden="true"
-    />
+      aria-hidden="true" />
 
     <!-- Projected semantic interactive overlay preserving instant keyboard, touch, and AT access. -->
     <div v-if="!webglUnavailable && !contextLost" class="hit-overlay">
@@ -327,14 +338,13 @@ onUnmounted(() => {
         class="hit-target hit-star"
         :aria-label="starLabel"
         @pointerdown="onTargetPointerDown($event, 'star')"
-        @click="onTargetClick($event, 'star')"
-      />
+        @click="onTargetClick($event, 'star')" />
 
       <div role="group" aria-label="树上的八盏音灯">
         <button
           v-for="bulb in BULBS"
           :key="bulb.index"
-          :ref="(el) => setBulbRef(bulb.index, el)"
+          :ref="el => setBulbRef(bulb.index, el)"
           type="button"
           class="hit-target hit-bulb"
           :aria-label="bulb.ariaLabel"
@@ -344,8 +354,7 @@ onUnmounted(() => {
           @blur="focusedBulb = -1"
           @pointerdown="onBulbPointerDown($event, bulb.index)"
           @keydown="onBulbKeyDown($event, bulb.index)"
-          @click="onBulbClick($event, bulb.index)"
-        >
+          @click="onBulbClick($event, bulb.index)">
           <span
             class="bulb-tag"
             :class="{
@@ -353,9 +362,10 @@ onUnmounted(() => {
               'is-quiet': labelsMode === 'quiet',
               'is-active': showDetailTag(bulb.index),
             }"
-            aria-hidden="true"
-          >
-            <template v-if="showDetailTag(bulb.index)">{{ bulb.digitKey }} · {{ bulb.noteName }}</template>
+            aria-hidden="true">
+            <template v-if="showDetailTag(bulb.index)">
+              {{ bulb.digitKey }} · {{ bulb.noteName }}
+            </template>
             <template v-else>{{ bulb.digitKey }}</template>
           </span>
         </button>
@@ -367,8 +377,7 @@ onUnmounted(() => {
         class="hit-target hit-trunk"
         aria-label="木头树干"
         @pointerdown="onTargetPointerDown($event, 'trunk')"
-        @click="onTargetClick($event, 'trunk')"
-      />
+        @click="onTargetClick($event, 'trunk')" />
 
       <button
         v-if="snowmanVisible"
@@ -377,28 +386,31 @@ onUnmounted(() => {
         class="hit-target hit-snowman"
         aria-label="2022 年会挥手的雪人，点一点打招呼"
         @pointerdown="onTargetPointerDown($event, 'snowman')"
-        @click="onTargetClick($event, 'snowman')"
-      />
+        @click="onTargetClick($event, 'snowman')" />
     </div>
 
     <!-- Compact static SVG fallback shown only when WebGL cannot initialize or loses its context. -->
-    <div v-else class="fallback-scene" role="region" aria-label="八音树静态视图">
+    <div
+      v-else
+      class="fallback-scene"
+      role="region"
+      aria-label="八音树静态视图">
       <div class="fallback-tree">
         <button
           type="button"
           class="fallback-star"
           :aria-label="starLabel"
-          @click="emit('press-star')"
-        >
+          @click="emit('press-star')">
           <svg viewBox="0 0 64 64" aria-hidden="true">
             <path
               d="M32 7 38.6 22 54.4 23.8 42.6 34.4 45.9 50 32 42 18.1 50 21.4 34.4 9.6 23.8 25.4 22Z"
-              fill="#dfb24a"
-            />
+              fill="#dfb24a" />
           </svg>
         </button>
         <div class="fallback-canopy">
-          <svg :viewBox="`0 0 ${CANOPY_WIDTH} ${CANOPY_HEIGHT + 84}`" aria-hidden="true">
+          <svg
+            :viewBox="`0 0 ${CANOPY_WIDTH} ${CANOPY_HEIGHT + 84}`"
+            aria-hidden="true">
             <rect
               v-for="(bough, idx) in BOUGHS"
               :key="bough.tier"
@@ -407,36 +419,50 @@ onUnmounted(() => {
               :width="bough.width"
               height="48"
               rx="24"
-              :fill="FALLBACK_BOUGH_FILL[bough.tone]"
-            />
-            <rect x="155" :y="CANOPY_HEIGHT - 2" width="50" height="58" rx="10" fill="#945b2b" />
-            <rect x="64" :y="CANOPY_HEIGHT + 52" width="232" height="24" rx="12" fill="#4f3320" />
+              :fill="FALLBACK_BOUGH_FILL[bough.tone]" />
+            <rect
+              x="155"
+              :y="CANOPY_HEIGHT - 2"
+              width="50"
+              height="58"
+              rx="10"
+              fill="#945b2b" />
+            <rect
+              x="64"
+              :y="CANOPY_HEIGHT + 52"
+              width="232"
+              height="24"
+              rx="12"
+              fill="#4f3320" />
           </svg>
           <button
             v-for="bulb in BULBS"
             :key="bulb.index"
             type="button"
             class="fallback-bulb"
-            :class="[`tone-${bulb.color}`, { 'is-lit': recentBulbs[bulb.index] }]"
+            :class="[
+              `tone-${bulb.color}`,
+              { 'is-lit': recentBulbs[bulb.index] },
+            ]"
             :style="{
               left: `${bulb.leftPct}%`,
               top: `${(bulb.centerY / (CANOPY_HEIGHT + 84)) * 100}%`,
             }"
             :aria-label="bulb.ariaLabel"
             @pointerdown="emitBulbHit(bulb.index, 0.9)"
-            @click="onBulbClick($event, bulb.index)"
-          >
+            @click="onBulbClick($event, bulb.index)">
             <span aria-hidden="true">{{ bulb.digitKey }}</span>
           </button>
           <button
             type="button"
             class="fallback-trunk"
             aria-label="木头树干"
-            @click="emit('tap-trunk')"
-          />
+            @click="emit('tap-trunk')" />
         </div>
       </div>
-      <p class="fallback-note" role="status">当前环境无法创建 3D 画布，已切换静态视图</p>
+      <p class="fallback-note" role="status">
+        当前环境无法创建 3D 画布，已切换静态视图
+      </p>
     </div>
   </div>
 </template>
@@ -582,7 +608,9 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
   color: var(--ink-primary);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
-  transition: transform 0.16s ease, box-shadow 0.24s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.24s ease;
 }
 
 .fallback-bulb.tone-red {

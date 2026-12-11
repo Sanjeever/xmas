@@ -35,6 +35,9 @@ pnpm dev
 pnpm build       # Vue 类型检查并构建生产包
 pnpm preview     # 预览生产构建
 pnpm test        # 运行旋律编解码测试
+pnpm lint        # 使用 Oxlint 检查代码
+pnpm format      # 使用 Oxfmt 格式化
+pnpm format:check # 检查格式
 pnpm wasm:test   # 运行 Rust 合成器单元测试
 pnpm wasm:build  # 从 crates/bell-synth 重新编译 src/assets/bell_synth.wasm
 ```
