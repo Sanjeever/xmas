@@ -10,6 +10,7 @@
     "format:check": "oxfmt --check",
     "wasm:build": "node scripts/build-wasm.mjs",
     "wasm:test": "cargo test --manifest-path crates/bell-synth/Cargo.toml",
+    "card:build": "uv run --project card python card/generate.py",
     "test": "node --test src/melody/codec.test.ts",
     "type-check": "vue-tsc --build",
     "build": "pnpm type-check && vite build",

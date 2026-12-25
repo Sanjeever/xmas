@@ -14,6 +14,9 @@ dist
 dist-ssr
 coverage
 crates/*/target
+card/.venv
+card/__pycache__
+.tmp
 *.local
 
 /cypress/videos/

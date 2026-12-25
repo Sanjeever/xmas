@@ -5,6 +5,7 @@
 - **2023 年的树**（`e8a5f45`）：重构为覆雪挪威云杉与古典胡桃木八音盒底座，保留四色复古吹制玻璃音灯的正面相对音阶排布，自下而上对应 C5–C6 一个自然大调八度，支持 360° 拖拽惯性观赏与双击回正。
 - **2022 年的雪人**（`66e4402`）：保留飘雪与那只会挥手的雪人彩蛋（重塑为佩戴针织帽与围巾的团雪雪人及深古铜 `2022` 铭牌；连敲树干 3 次，或在树上弹响《铃儿响叮当》前六音 `3 3 3 3 3 3`）。
 - **2026 年的铃声与信**：铃声由 Rust 编译为 WebAssembly，在浏览器 `AudioWorklet` 中实时合成多泛音八音盒音色、立体声声像与混响；在不支持 `AudioWorklet` 的非安全上下文中，改用同一份 `.wasm` 模块渲染立体声 `AudioBuffer`。弹出的旋律连同 10ms 精度的停顿间隔与可选附言会编码进 URL hash（`#m=...`），仅在链接内传递，不经过服务器。
+- **2026 年的手绘邮件贺卡**（`card/`）：基于同一套「八音树」与雪人意象，由水彩炭笔明信片底画与 Python 合成脚本生成适合邮件直显的循环动图 [`card/xmas-card-2026.gif`](card/xmas-card-2026.gif)。
 
 ## 弹奏与分享
 
@@ -23,7 +24,7 @@
 
 ## 本地开发
 
-环境要求：Node.js、pnpm；如需重新编译 `.wasm`，另需 Rust 工具链及 `wasm32-unknown-unknown` 目标（仓库已附带编译产物 `src/assets/bell_synth.wasm`）。
+环境要求：Node.js、pnpm；如需重新编译 `.wasm`，另需 Rust 工具链及 `wasm32-unknown-unknown` 目标（仓库已附带编译产物 `src/assets/bell_synth.wasm`）；如需重新生成手绘邮件贺卡动图，另需 `uv`（依赖定义于 `card/pyproject.toml`）。
 
 ```sh
 pnpm install
@@ -41,6 +42,7 @@ pnpm format      # 使用 Oxfmt 格式化
 pnpm format:check # 检查格式
 pnpm wasm:test   # 运行 Rust 合成器单元测试
 pnpm wasm:build  # 从 crates/bell-synth 重新编译 src/assets/bell_synth.wasm
+pnpm card:build  # 从 card/ 生成邮件贺卡动图 card/xmas-card-2026.gif
 ```
 
 ## 致谢
